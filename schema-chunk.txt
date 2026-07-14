@@ -1,0 +1,194 @@
+﻿
+> enum UnitStatus {
+    IN_STOCK
+    SOLD
+    WARRANTY
+    RETURNED
+    DAMAGED
+  }
+  
+  enum QualityGrade {
+    A
+    B
+    C
+  }
+  
+  enum OrderType {
+    SALE
+    RETURN
+    IMPORT
+  }
+  
+> enum PaymentMethod {
+    CASH
+    TRANSFER
+    CARD
+    MIXED
+  }
+  
+  enum WarrantyStatus {
+    ACTIVE
+    IN_REPAIR
+    DONE
+    REJECTED
+    EXPIRED
+  }
+  
+  enum MovementType {
+    IN
+    OUT_SALE
+    OUT_WARRANTY
+    TRANSFER
+    ADJUST
+  }
+  
+  /// ðŸ†• CÃ”NG Ná»¢ KHÃCH HÃ€NG â€” 3 loáº¡i KHÃC Háº²N NHAU vá» báº£n cháº¥t rá»§i ro
+  enum DebtType {
+    CREDIT // Ná»£ tiá»n máº·t â€” khÃ¡ch quen thiáº¿u vÃ i ngÃ y. SALES xá»­ Ä‘Æ°á»£c (trong háº¡n má»©c).
+    INSTALLMENT // Tráº£ gÃ³p shop Tá»° THU hÃ ng thÃ¡ng. Cho vay dÃ i háº¡n â†’ chá»‰ MANAGER+.
+    FINANCE // Tráº£ gÃ³p qua CTY TÃ€I CHÃNH (Home Credit, FE...).
+    //   âš ï¸ NGÆ¯á»œI Ná»¢ LÃ€ CÃ”NG TY TÃ€I CHÃNH, KHÃ”NG PHáº¢I KHÃCH.
+    //   â†’ KHÃ”NG cá»™ng vÃ o totalDebt cá»§a khÃ¡ch, KHÃ”NG sinh viá»‡c Ä‘Ã²i ná»£ khÃ¡ch.
+    //   Náº¿u tÃ­nh nháº§m: CSKH gá»i Ä‘Ã²i ná»£ ngÆ°á»i khÃ´ng ná»£ gÃ¬ â†’ máº¥t khÃ¡ch, máº¥t máº·t.
+  }
+  
+> model Supplier {
+    id              String            @id @default(cuid())
+    name            String            @unique
+    phone           String?
+    address         String?
+    note            String?
+    active          Boolean           @default(true)
+    products        Product[]
+    paymentTermDays Int?              @map("payment_term_days")
+    purchases       PurchaseOrder[]
+    payments        SupplierPayment[]
+  
+    @@map("suppliers")
+  }
+  
+  model Product {
+    id          String  @id @default(cuid())
+    sku         String  @unique
+    name        String
+    categoryId  String  @map("category_id")
+    supplierId  String? @map("supplier_id")
+    hasImei     Boolean @default(true) @map("has_imei")
+    stockQty    Int     @default(0) @map("stock_qty")
+    salePrice   Int     @map("sale_price")
+    marketPrice Int?    @map("market_price")
+    description String?
+    imageUrl    String? @map("image_url")
+    active      Boolean @default(true)
+  
+    category      Category        @relation(fields: [categoryId], references: [id])
+    supplier      Supplier?       @relation(fields: [supplierId], references: [id])
+    units         ProductUnit[]
+    orderItems    OrderItem[]
+> model ProductUnit {
+    id              String       @id @default(cuid())
+    imei            String       @unique
+    productId       String       @map("product_id")
+    branchId        String       @map("branch_id")
+    costPrice       Int          @map("cost_price")
+    condition       String? // "MÃ¡y Ä‘áº¹p 99%, zin all, cÃ²n BH 3 thÃ¡ng"
+    note            String? // ghi chÃº riÃªng mÃ¡y nÃ y
+  
+    qualityGrade    QualityGrade @default(A) @map("quality_grade")
+    status          UnitStatus   @default(IN_STOCK)
+    soldDate        DateTime?    @map("sold_date")
+    createdAt       DateTime     @default(now()) @map("created_at")
+    purchaseOrderId String?      @map("purchase_order_id")
+  
+    product       Product         @relation(fields: [productId], references: [id])
+    branch        Branch          @relation(fields: [branchId], references: [id])
+    purchaseOrder PurchaseOrder?  @relation(fields: [purchaseOrderId], references: [id])
+    orderItems    OrderItem[]
+    warranties    Warranty[]
+    movements     StockMovement[]
+    careTasks     CareTask[]
+  
+    @@index([status, branchId])
+    @@map("product_units")
+  }
+  
+  model Customer {
+    id              String    @id @default(cuid())
+    phone           String    @unique // ðŸ”’ Ã‰P â€” khoÃ¡ Ä‘á»‹nh danh
+    name            String? // ðŸ”’ Ã‰P á»Ÿ POS (DB ná»›i Ä‘á»ƒ backfill data cÅ©)
+    birthday        DateTime? // ðŸ”’ Ã‰P á»Ÿ POS
+    birthdayRefused Boolean   @default(false) @map("birthday_refused") // van xáº£
+> model PurchaseOrder {
+    id          String    @id @default(cuid())
+    code        String    @unique
+    supplierId  String?   @map("supplier_id")
+    branchId    String    @map("branch_id")
+    staffId     String    @map("staff_id")
+    totalAmount Int       @map("total_amount")
+    paidAmount  Int       @default(0) @map("paid_amount")
+    dueDate     DateTime? @map("due_date")
+    note        String?
+    createdAt   DateTime  @default(now()) @map("created_at")
+  
+    supplier Supplier?         @relation(fields: [supplierId], references: [id])
+    branch   Branch            @relation(fields: [branchId], references: [id])
+    staff    User              @relation(fields: [staffId], references: [id])
+    items    PurchaseItem[]
+    units    ProductUnit[]
+    payments SupplierPayment[]
+  
+    @@index([supplierId])
+    @@index([dueDate])
+    @@map("purchase_orders")
+  }
+  
+  /// CHI TIáº¾T PHIáº¾U NHáº¬P
+> model PurchaseItem {
+    id              String @id @default(cuid())
+    purchaseOrderId String @map("purchase_order_id")
+    productId       String @map("product_id")
+    qty             Int
+    costPrice       Int    @map("cost_price")
+  
+    purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+    product       Product       @relation(fields: [productId], references: [id])
+  
+    @@map("purchase_items")
+  }
+  
+  /// PHIáº¾U CHI â€” má»—i láº§n tráº£ tiá»n cho NCC
+> model SupplierPayment {
+    id              String        @id @default(cuid())
+    code            String        @unique
+    supplierId      String        @map("supplier_id")
+    purchaseOrderId String?       @map("purchase_order_id")
+    amount          Int
+    method          PaymentMethod @default(CASH)
+    staffId         String        @map("staff_id")
+    note            String?
+    paidAt          DateTime      @default(now()) @map("paid_at")
+  
+    supplier      Supplier       @relation(fields: [supplierId], references: [id])
+    purchaseOrder PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
+    staff         User           @relation(fields: [staffId], references: [id])
+  
+    @@index([supplierId])
+    @@map("supplier_payments")
+  }
+  
+  /// VIá»†C CHÄ‚M SÃ“C â€” há»‡ thá»‘ng Tá»° SINH má»—i sÃ¡ng, nhÃ¢n viÃªn chá»‰ viá»‡c gá»i
+  model CareTask {
+    id         String         @id @default(cuid())
+    customerId String         @map("customer_id")
+    branchId   String?        @map("branch_id")
+    unitId     String?        @map("unit_id") // mÃ¡y liÃªn quan (náº¿u cÃ³)
+    orderId    String?        @map("order_id") // ðŸ†• Ä‘Æ¡n ná»£ liÃªn quan (viá»‡c Ä‘Ã²i ná»£)
+    type       CareTaskType
+    dueDate    DateTime       @map("due_date")
+    priority   Int            @default(2) // 1 = cao nháº¥t
+    context    String // "iPhone 13 Â· háº¿t BH 20/08 Â· Ä‘Ã£ mua 3 mÃ¡y"
+    status     CareTaskStatus @default(OPEN)
+    doneAt     DateTime?      @map("done_at")
+    doneById   String?        @map("done_by_id")
+
+

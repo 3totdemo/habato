@@ -1,0 +1,593 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ===== ENUM =====
+enum Role {
+  OWNER // Chủ shop — toàn quyền tuyệt đối
+  ADMIN // Quản trị tổng — như OWNER nhưng ẩn báo cáo lợi nhuận
+  MANAGER // Quản lý chi nhánh — toàn quyền trong CN mình
+  SALES // Nhân viên bán — POS, khách, ẩn giá vốn
+  CSKH // Chăm sóc khách — khách + bảo hành, không bán
+  ACCOUNTING // Kế toán — tài chính, công nợ
+  WAREHOUSE // Nhân viên kho — nhập/xuất, ẩn giá vốn
+}
+
+enum UnitStatus {
+  IN_STOCK
+  SOLD
+  WARRANTY
+  RETURNED
+  DAMAGED
+  RETURNED_TO_SUPPLIER
+}
+
+enum QualityGrade {
+  A
+  B
+  C
+}
+
+enum OrderType {
+  SALE
+  RETURN
+  IMPORT
+}
+
+enum PaymentMethod {
+  CASH
+  TRANSFER
+  CARD
+  MIXED
+}
+
+enum WarrantyStatus {
+  ACTIVE
+  IN_REPAIR
+  DONE
+  REJECTED
+  EXPIRED
+}
+
+enum MovementType {
+  IN
+  OUT_SALE
+  OUT_WARRANTY
+  TRANSFER
+  ADJUST
+}
+
+/// 🆕 CÔNG NỢ KHÁCH HÀNG — 3 loại KHÁC HẲN NHAU về bản chất rủi ro
+enum DebtType {
+  CREDIT // Nợ tiền mặt — khách quen thiếu vài ngày. SALES xử được (trong hạn mức).
+  INSTALLMENT // Trả góp shop TỰ THU hàng tháng. Cho vay dài hạn → chỉ MANAGER+.
+  FINANCE // Trả góp qua CTY TÀI CHÍNH (Home Credit, FE...).
+  //   ⚠️ NGƯỜI NỢ LÀ CÔNG TY TÀI CHÍNH, KHÔNG PHẢI KHÁCH.
+  //   → KHÔNG cộng vào totalDebt của khách, KHÔNG sinh việc đòi nợ khách.
+  //   Nếu tính nhầm: CSKH gọi đòi nợ người không nợ gì → mất khách, mất mặt.
+}
+
+enum CustomerSegment {
+  NEW // 1 đơn, dưới 6 tháng
+  ACTIVE // mua trong 6 tháng
+  LOYAL // ≥2 đơn, mua trong 12 tháng
+  VIP // ≥40tr hoặc ≥3 đơn
+  AT_RISK // im lặng 6–12 tháng
+  CHURNED // im lặng >12 tháng
+}
+
+enum CareTaskType {
+  DEBT_OVERDUE // 🆕 ĐÒI NỢ QUÁ HẠN — ưu tiên CAO NHẤT, trên cả đổi máy
+  DEBT_DUE_SOON // 🆕 ĐÒI NỢ SẮP HẠN — ưu tiên CAO
+  WARRANTY_END // sắp hết bảo hành
+  UPGRADE // mua >18 tháng, đến chu kỳ đổi máy
+  ACCESSORY // vừa mua máy, chưa mua phụ kiện
+  VIP_SILENT // VIP im lặng >90 ngày
+  BIRTHDAY
+  FOLLOW_UP_3D // hỏi thăm 3 ngày — bắt máy lỗi sớm
+  FOLLOW_UP_3M // xin đánh giá + giới thiệu
+  FOLLOW_UP_9M // kiểm tra pin miễn phí
+}
+
+enum CareTaskStatus {
+  OPEN
+  DONE
+  SKIPPED
+}
+
+enum InteractionChannel {
+  CALL
+  ZALO
+  SMS
+  IN_STORE
+}
+
+enum InteractionOutcome {
+  NO_ANSWER // không nghe máy
+  INTERESTED // quan tâm, cần gọi lại
+  NOT_NOW // chưa có nhu cầu
+  REFUSED // từ chối
+  CONVERTED // ✅ CHỐT ĐƠN / THU ĐƯỢC NỢ
+}
+
+// ===== MODELS =====
+model Branch {
+  id        String   @id @default(cuid())
+  name      String
+  address   String?
+  phone     String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  users        UserBranch[]
+  units        ProductUnit[]
+  orders       Order[]
+  movements    StockMovement[]
+  branchStocks BranchStock[]
+  purchases    PurchaseOrder[]
+  careTasks    CareTask[]
+
+  @@map("branches")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  role         Role     @default(SALES)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  branches         UserBranch[]
+  orders           Order[]
+  warranties       Warranty[]
+  accounts         Account[]
+  sessions         Session[]
+  purchases        PurchaseOrder[]
+  supplierPayments SupplierPayment[]
+  customerPayments CustomerPayment[]
+  interactions     Interaction[]
+  careTasksDone    CareTask[]
+  debtApproved     Order[]           @relation("DebtApprover")
+
+  @@map("users")
+}
+
+model UserBranch {
+  userId   String @map("user_id")
+  branchId String @map("branch_id")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([userId, branchId])
+  @@map("user_branches")
+}
+
+model Category {
+  id       String    @id @default(cuid())
+  name     String
+  parentId String?   @map("parent_id")
+  products Product[]
+
+  @@map("categories")
+}
+
+model Supplier {
+  id              String            @id @default(cuid())
+  name            String            @unique
+  phone           String?
+  address         String?
+  note            String?
+  active          Boolean           @default(true)
+  products        Product[]
+  paymentTermDays Int?              @map("payment_term_days")
+  purchases       PurchaseOrder[]
+  payments        SupplierPayment[]
+
+  @@map("suppliers")
+}
+
+model Product {
+  id          String  @id @default(cuid())
+  sku         String  @unique
+  name        String
+  categoryId  String  @map("category_id")
+  supplierId  String? @map("supplier_id")
+  hasImei     Boolean @default(true) @map("has_imei")
+  stockQty    Int     @default(0) @map("stock_qty")
+  salePrice   Int     @map("sale_price")
+  marketPrice Int?    @map("market_price")
+  description String?
+  imageUrl    String? @map("image_url")
+  active      Boolean @default(true)
+
+  category      Category        @relation(fields: [categoryId], references: [id])
+  supplier      Supplier?       @relation(fields: [supplierId], references: [id])
+  units         ProductUnit[]
+  orderItems    OrderItem[]
+  stockMoves    StockMovement[]
+  branchStocks  BranchStock[]
+  purchaseItems PurchaseItem[]
+
+  @@map("products")
+}
+
+// Tồn kho hàng thường (phụ kiện) theo TỪNG chi nhánh
+model BranchStock {
+  id        String   @id @default(cuid())
+  productId String   @map("product_id")
+  branchId  String   @map("branch_id")
+  qty       Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  branch  Branch  @relation(fields: [branchId], references: [id])
+
+  @@unique([productId, branchId])
+  @@index([branchId])
+  @@map("branch_stocks")
+}
+
+model ProductUnit {
+  id              String       @id @default(cuid())
+  imei            String       @unique
+  productId       String       @map("product_id")
+  branchId        String       @map("branch_id")
+  costPrice       Int          @map("cost_price")
+  condition       String? // "Máy đẹp 99%, zin all, còn BH 3 tháng"
+  note            String? // ghi chú riêng máy này
+
+  qualityGrade    QualityGrade @default(A) @map("quality_grade")
+  status          UnitStatus   @default(IN_STOCK)
+  soldDate        DateTime?    @map("sold_date")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  purchaseOrderId String?      @map("purchase_order_id")
+
+  product       Product         @relation(fields: [productId], references: [id])
+  branch        Branch          @relation(fields: [branchId], references: [id])
+  purchaseOrder PurchaseOrder?  @relation(fields: [purchaseOrderId], references: [id])
+  orderItems    OrderItem[]
+  warranties    Warranty[]
+  movements     StockMovement[]
+  careTasks     CareTask[]
+
+  @@index([status, branchId])
+  @@map("product_units")
+}
+
+model Customer {
+  id              String    @id @default(cuid())
+  phone           String    @unique // 🔒 ÉP — khoá định danh
+  name            String? // 🔒 ÉP ở POS (DB nới để backfill data cũ)
+  birthday        DateTime? // 🔒 ÉP ở POS
+  birthdayRefused Boolean   @default(false) @map("birthday_refused") // van xả
+
+  email    String? // tuỳ chọn
+  address  String? // tuỳ chọn
+  gender   String?
+  cccd     String?
+  facebook String? // Zalo/FB — quan trọng hơn email
+  note     String?
+  source   String? // walk-in | facebook | giới thiệu
+
+  // ── Chỉ số tính sẵn (cập nhật sau mỗi đơn — KHÔNG tính lại lúc đọc)
+  totalSpent   Int             @default(0) @map("total_spent")
+  orderCount   Int             @default(0) @map("order_count")
+  lastOrderAt  DateTime?       @map("last_order_at")
+  segment      CustomerSegment @default(NEW)
+  profileScore Int             @default(0) @map("profile_score") // 0–100
+
+  // 🆕 CÔNG NỢ — KHÔNG tính khoản FINANCE (đó là cty tài chính nợ, không phải khách)
+  totalDebt   Int       @default(0) @map("total_debt") // đang nợ shop bao nhiêu
+  overdueDebt Int       @default(0) @map("overdue_debt") // trong đó, QUÁ HẠN bao nhiêu
+  oldestDueAt DateTime? @map("oldest_due_at") // khoản nợ cũ nhất đến hạn khi nào
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  orders       Order[]
+  warranties   Warranty[]
+  interactions Interaction[]
+  careTasks    CareTask[]
+  payments     CustomerPayment[]
+
+  @@index([segment])
+  @@index([lastOrderAt])
+  @@index([totalDebt])
+  @@index([overdueDebt])
+  @@map("customers")
+}
+
+model Order {
+  id             String        @id @default(cuid())
+  code           String        @unique
+  branchId       String        @map("branch_id")
+  customerId     String?       @map("customer_id")
+  staffId        String        @map("staff_id")
+  type           OrderType     @default(SALE)
+  subtotal       Int
+  discount       Int           @default(0)
+  total          Int
+  paymentMethod  PaymentMethod @map("payment_method")
+  cashAmount     Int?          @map("cash_amount")
+  transferAmount Int?          @map("transfer_amount")
+
+  // ═══ 🆕 CÔNG NỢ KHÁCH HÀNG ═══
+  // Nợ = total - paidAmount  (KHÔNG lưu, luôn tính ra — tránh lệch số)
+  paidAmount     Int       @default(0) @map("paid_amount") // khách đã trả được bao nhiêu
+  dueDate        DateTime? @map("due_date") // hạn trả nốt (không bắt buộc)
+  debtType       DebtType? @map("debt_type") // CREDIT | INSTALLMENT | FINANCE
+  financeCompany String?   @map("finance_company") // Home Credit, FE Credit... (chỉ khi FINANCE)
+  debtNote       String?   @map("debt_note") // lý do cho nợ — BẮT BUỘC khi bán nợ
+  debtApprovedBy String?   @map("debt_approved_by") // ai duyệt (nếu vượt hạn mức SALES)
+
+  note          String?
+  refOrderId    String?   @map("ref_order_id")
+  cancelledAt   DateTime? @map("cancelled_at")
+  cancelledById String?   @map("cancelled_by_id")
+  cancelReason  String?   @map("cancel_reason")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  branch     Branch            @relation(fields: [branchId], references: [id])
+  customer   Customer?         @relation(fields: [customerId], references: [id])
+  staff      User              @relation(fields: [staffId], references: [id])
+  approver   User?             @relation("DebtApprover", fields: [debtApprovedBy], references: [id])
+  items      OrderItem[]
+  warranties Warranty[]
+  payments   CustomerPayment[]
+
+  refOrder Order?  @relation("OrderRef", fields: [refOrderId], references: [id])
+  returns  Order[] @relation("OrderRef")
+
+  @@index([createdAt])
+  @@index([dueDate])
+  @@index([customerId, paidAmount])
+  @@map("orders")
+}
+
+model OrderItem {
+  id             String    @id @default(cuid())
+  orderId        String    @map("order_id")
+  productId      String    @map("product_id")
+  unitId         String?   @map("unit_id")
+  qty            Int       @default(1)
+  price          Int
+  warrantyMonths Int       @default(12) @map("warranty_months")
+  warrantyEnd    DateTime? @map("warranty_end") // = ngày bán + warrantyMonths
+
+  order   Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product      @relation(fields: [productId], references: [id])
+  unit    ProductUnit? @relation(fields: [unitId], references: [id])
+
+  @@index([warrantyEnd])
+  @@map("order_items")
+}
+
+/// 🆕 PHIẾU THU — mỗi lần KHÁCH trả tiền nợ cho shop
+/// (gương đối xứng của SupplierPayment: bên kia tiền RA, bên này tiền VÀO)
+model CustomerPayment {
+  id         String        @id @default(cuid())
+  code       String        @unique
+  customerId String        @map("customer_id")
+  orderId    String?       @map("order_id") // thu cho đơn cụ thể, hoặc null = thu chung
+  amount     Int
+  method     PaymentMethod @default(CASH)
+  staffId    String        @map("staff_id")
+  note       String?
+  paidAt     DateTime      @default(now()) @map("paid_at")
+
+  customer Customer @relation(fields: [customerId], references: [id])
+  order    Order?   @relation(fields: [orderId], references: [id])
+  staff    User     @relation(fields: [staffId], references: [id])
+
+  @@index([customerId])
+  @@index([paidAt])
+  @@map("customer_payments")
+}
+
+model Warranty {
+  id         String         @id @default(cuid())
+  code       String         @unique
+  unitId     String         @map("unit_id")
+  customerId String         @map("customer_id")
+  orderId    String?        @map("order_id")
+  issue      String
+  diagnosis  String?
+  solution   String?
+  cost       Int            @default(0)
+  status     WarrantyStatus @default(ACTIVE)
+  receivedAt DateTime       @default(now()) @map("received_at")
+  returnedAt DateTime?      @map("returned_at")
+  staffId    String?        @map("staff_id")
+
+  unit     ProductUnit @relation(fields: [unitId], references: [id])
+  customer Customer    @relation(fields: [customerId], references: [id])
+  order    Order?      @relation(fields: [orderId], references: [id])
+  staff    User?       @relation(fields: [staffId], references: [id])
+
+  @@map("warranties")
+}
+
+model StockMovement {
+  id        String       @id @default(cuid())
+  type      MovementType
+  productId String       @map("product_id")
+  unitId    String?      @map("unit_id")
+  qty       Int          @default(1)
+  branchId  String       @map("branch_id")
+  refId     String?      @map("ref_id")
+  note      String?
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  product Product      @relation(fields: [productId], references: [id])
+  unit    ProductUnit? @relation(fields: [unitId], references: [id])
+  branch  Branch       @relation(fields: [branchId], references: [id])
+
+  @@index([createdAt])
+  @@map("stock_movements")
+}
+
+// Nhật ký hoạt động — truy vết ai làm gì
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?  @map("user_id")
+  userName   String   @map("user_name")
+  userRole   String   @map("user_role")
+  action     String
+  targetType String?  @map("target_type")
+  targetId   String?  @map("target_id")
+  branchId   String?  @map("branch_id")
+  detail     String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ===== NEXTAUTH =====
+model Account {
+  id                String  @id @default(cuid())
+  userId            String  @map("user_id")
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id")
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+/// PHIẾU NHẬP HÀNG — gắn với NCC để theo dõi công nợ
+model PurchaseOrder {
+  id          String    @id @default(cuid())
+  code        String    @unique
+  supplierId  String?   @map("supplier_id")
+  branchId    String    @map("branch_id")
+  staffId     String    @map("staff_id")
+  totalAmount Int       @map("total_amount")
+  paidAmount  Int       @default(0) @map("paid_amount")
+  dueDate     DateTime? @map("due_date")
+  note        String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  supplier Supplier?         @relation(fields: [supplierId], references: [id])
+  branch   Branch            @relation(fields: [branchId], references: [id])
+  staff    User              @relation(fields: [staffId], references: [id])
+  items    PurchaseItem[]
+  units    ProductUnit[]
+  payments SupplierPayment[]
+
+  @@index([supplierId])
+  @@index([dueDate])
+  @@map("purchase_orders")
+}
+
+/// CHI TIẾT PHIẾU NHẬP
+model PurchaseItem {
+  id              String @id @default(cuid())
+  purchaseOrderId String @map("purchase_order_id")
+  productId       String @map("product_id")
+  qty             Int
+  costPrice       Int    @map("cost_price")
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  product       Product       @relation(fields: [productId], references: [id])
+
+  @@map("purchase_items")
+}
+
+/// PHIẾU CHI — mỗi lần trả tiền cho NCC
+model SupplierPayment {
+  id              String        @id @default(cuid())
+  code            String        @unique
+  supplierId      String        @map("supplier_id")
+  purchaseOrderId String?       @map("purchase_order_id")
+  amount          Int
+  method          PaymentMethod @default(CASH)
+  staffId         String        @map("staff_id")
+  note            String?
+  paidAt          DateTime      @default(now()) @map("paid_at")
+
+  supplier      Supplier       @relation(fields: [supplierId], references: [id])
+  purchaseOrder PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
+  staff         User           @relation(fields: [staffId], references: [id])
+
+  @@index([supplierId])
+  @@map("supplier_payments")
+}
+
+/// VIỆC CHĂM SÓC — hệ thống TỰ SINH mỗi sáng, nhân viên chỉ việc gọi
+model CareTask {
+  id         String         @id @default(cuid())
+  customerId String         @map("customer_id")
+  branchId   String?        @map("branch_id")
+  unitId     String?        @map("unit_id") // máy liên quan (nếu có)
+  orderId    String?        @map("order_id") // 🆕 đơn nợ liên quan (việc đòi nợ)
+  type       CareTaskType
+  dueDate    DateTime       @map("due_date")
+  priority   Int            @default(2) // 1 = cao nhất
+  context    String // "iPhone 13 · hết BH 20/08 · đã mua 3 máy"
+  status     CareTaskStatus @default(OPEN)
+  doneAt     DateTime?      @map("done_at")
+  doneById   String?        @map("done_by_id")
+  createdAt  DateTime       @default(now()) @map("created_at")
+
+  customer     Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  branch       Branch?       @relation(fields: [branchId], references: [id])
+  unit         ProductUnit?  @relation(fields: [unitId], references: [id])
+  doneBy       User?         @relation(fields: [doneById], references: [id])
+  interactions Interaction[]
+
+  @@unique([customerId, type, dueDate]) // chống sinh trùng việc
+  @@index([status, dueDate])
+  @@index([branchId, status])
+  @@map("care_tasks")
+}
+
+/// NHẬT KÝ CHĂM SÓC — mỗi cuộc gọi 1 dòng. Không ghi = không đo được.
+model Interaction {
+  id         String             @id @default(cuid())
+  customerId String             @map("customer_id")
+  careTaskId String?            @map("care_task_id")
+  staffId    String             @map("staff_id")
+  channel    InteractionChannel @default(CALL)
+  purpose    String // WARRANTY_END | UPGRADE | DEBT_OVERDUE | ...
+  content    String // nhân viên gõ: nói gì
+  outcome    InteractionOutcome
+  createdAt  DateTime           @default(now()) @map("created_at")
+
+  customer Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  careTask CareTask? @relation(fields: [careTaskId], references: [id])
+  staff    User      @relation(fields: [staffId], references: [id])
+
+  @@index([customerId, createdAt])
+  @@index([staffId, createdAt])
+  @@map("interactions")
+}

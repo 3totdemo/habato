@@ -1,0 +1,82 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ==========================================================
+   3 TỐT MOBILE - Design tokens
+   Warm Neutral palette: cam đất + đen mực + trắng ngà
+   Khác biệt hoá vs "SaaS xanh" của KiotViet/Sapo
+   ========================================================== */
+
+@layer base {
+  :root {
+    /* Warm palette (mặc định) */
+    --background: 60 9% 98%;          /* stone-50 - trắng ngà */
+    --foreground: 24 10% 10%;         /* neutral-900 - đen mực */
+
+    --card: 0 0% 100%;
+    --card-foreground: 24 10% 10%;
+
+    --primary: 29 91% 34%;            /* amber-700 - cam ấm */
+    --primary-foreground: 60 9% 98%;
+
+    --secondary: 60 5% 96%;           /* stone-100 */
+    --secondary-foreground: 24 10% 10%;
+
+    --muted: 60 5% 96%;
+    --muted-foreground: 25 5% 45%;    /* stone-500 */
+
+    --accent: 15 79% 45%;             /* red-terracotta cho CTA quan trọng */
+    --accent-foreground: 60 9% 98%;
+
+    --destructive: 0 74% 42%;         /* red-600 */
+    --destructive-foreground: 60 9% 98%;
+
+    --success: 82 78% 30%;            /* lime-600 - xanh lá tự nhiên */
+    --success-foreground: 60 9% 98%;
+
+    --border: 20 6% 90%;              /* stone-200 */
+    --input: 20 6% 90%;
+    --ring: 29 91% 34%;
+
+    --radius: 0.5rem;
+  }
+
+  /* Theme Classic (xanh SaaS) - kích hoạt qua Settings */
+  .theme-classic {
+    --primary: 217 91% 60%;
+    --accent: 217 91% 60%;
+    --ring: 217 91% 60%;
+  }
+
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+
+  /* Số liệu, IMEI dùng tabular-nums để cân cột */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Print - format hoá đơn nhiệt 80mm (72mm printable) */
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 2mm;
+  }
+  body {
+    font-size: 11pt;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .receipt-80mm {
+    width: 72mm;
+    font-family: monospace;
+  }
+}
