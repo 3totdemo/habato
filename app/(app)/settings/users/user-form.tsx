@@ -132,7 +132,7 @@ export function UserForm({ branches, currentUserRole, editUser }: Props) {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="nhanvien@3totmobile.vn"
+              placeholder="nhanvien@habato.vn"
               disabled={isEdit}
             />
             {isEdit && (

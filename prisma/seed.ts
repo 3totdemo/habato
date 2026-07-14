@@ -57,13 +57,13 @@ async function main() {
   // ===== TÀI KHOẢN (7 vai trò) =====
   // Danh sách user mẫu: mỗi vai 1 tài khoản để test phân quyền
   const userSeed = [
-    { email: "owner@3totmobile.vn", pass: "owner123", name: "Nguyễn Thanh Hải", role: "OWNER" as const },
-    { email: "admin@3totmobile.vn", pass: "admin123", name: "Quản trị tổng", role: "ADMIN" as const },
-    { email: "manager@3totmobile.vn", pass: "manager123", name: "Quản lý Chi nhánh", role: "MANAGER" as const },
-    { email: "cashier@3totmobile.vn", pass: "cashier123", name: "Nhân viên Bán hàng", role: "SALES" as const },
-    { email: "cskh@3totmobile.vn", pass: "cskh123", name: "Nhân viên CSKH", role: "CSKH" as const },
-    { email: "ketoan@3totmobile.vn", pass: "ketoan123", name: "Nhân viên Kế toán", role: "ACCOUNTING" as const },
-    { email: "kho@3totmobile.vn", pass: "kho123", name: "Nhân viên Kho", role: "WAREHOUSE" as const },
+    { email: "owner@habato.vn", pass: "owner123", name: "Nguyễn Thanh Hải", role: "OWNER" as const },
+    { email: "admin@habato.vn", pass: "admin123", name: "Quản trị tổng", role: "ADMIN" as const },
+    { email: "manager@habato.vn", pass: "manager123", name: "Quản lý Chi nhánh", role: "MANAGER" as const },
+    { email: "cashier@habato.vn", pass: "cashier123", name: "Nhân viên Bán hàng", role: "SALES" as const },
+    { email: "cskh@habato.vn", pass: "cskh123", name: "Nhân viên CSKH", role: "CSKH" as const },
+    { email: "ketoan@habato.vn", pass: "ketoan123", name: "Nhân viên Kế toán", role: "ACCOUNTING" as const },
+    { email: "kho@habato.vn", pass: "kho123", name: "Nhân viên Kho", role: "WAREHOUSE" as const },
   ]
 
   const createdUsers: { id: string; email: string; role: string }[] = []
@@ -197,13 +197,13 @@ async function main() {
   console.log("🎉 Seed hoàn tất!")
   console.log("   ─────────────────────────────────────")
   console.log("   TÀI KHOẢN TEST (email / mật khẩu / vai):")
-  console.log("   owner@3totmobile.vn   / owner123   / OWNER")
-  console.log("   admin@3totmobile.vn   / admin123   / ADMIN")
-  console.log("   manager@3totmobile.vn / manager123 / MANAGER")
-  console.log("   cashier@3totmobile.vn / cashier123 / SALES")
-  console.log("   cskh@3totmobile.vn    / cskh123    / CSKH")
-  console.log("   ketoan@3totmobile.vn  / ketoan123  / ACCOUNTING")
-  console.log("   kho@3totmobile.vn     / kho123     / WAREHOUSE")
+  console.log("   owner@habato.vn   / owner123   / OWNER")
+  console.log("   admin@habato.vn   / admin123   / ADMIN")
+  console.log("   manager@habato.vn / manager123 / MANAGER")
+  console.log("   cashier@habato.vn / cashier123 / SALES")
+  console.log("   cskh@habato.vn    / cskh123    / CSKH")
+  console.log("   ketoan@habato.vn  / ketoan123  / ACCOUNTING")
+  console.log("   kho@habato.vn     / kho123     / WAREHOUSE")
   console.log("   ─────────────────────────────────────")
   console.log("   IMEI test đầu tiên:", createdImeis[0])
 }

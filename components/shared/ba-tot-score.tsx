@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 import { Award, TrendingDown, ShieldCheck } from "lucide-react";
 
 /**
- * BA TỐT SCORE — Badge độc quyền của 3 Tốt Mobile
+ * Habato SCORE — Badge độc quyền của Habato
  * Điểm khác biệt hoá #1 — hiển thị ở mọi màn hình có sản phẩm
  *
  * 🔄 CẬP NHẬT 12/07/2026 — bỏ phân hạng A/B/C

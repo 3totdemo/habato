@@ -79,7 +79,7 @@ export function ExportButton({ fromISO, toISO, label }: Props) {
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
       a.href = url
-      a.download = `3TotMobile-baocao-${label.replace(/\s/g, "-")}-${new Date()
+      a.download = `habato-baocao-${label.replace(/\s/g, "-")}-${new Date()
         .toISOString()
         .slice(0, 10)}.csv`
       document.body.appendChild(a)

@@ -54,7 +54,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
  "$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -File \"%SCRIPT%\"'); ^
   $t = New-ScheduledTaskTrigger -Daily -At 10:00; ^
   $s = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 30); ^
-  Register-ScheduledTask -TaskName '3Tot - Sao luu database' -Description 'Sao luu database Di Dong 3 Tot ve o cung' -Action $a -Trigger $t -Settings $s -RunLevel Highest -Force | Out-Null; ^
+  Register-ScheduledTask -TaskName 'HABATO - Sao luu database' -Description 'Sao luu database Di Dong 3 Tot ve o cung' -Action $a -Trigger $t -Settings $s -RunLevel Highest -Force | Out-Null; ^
   Write-Host '  [OK] Da tao lich: 10:00 moi ngay' -ForegroundColor Green"
 
 if %errorLevel% neq 0 (
@@ -68,7 +68,7 @@ if %errorLevel% neq 0 (
 echo.
 echo  Dang chay thu de kiem chung (khong can cho toi 10h)...
 echo.
-schtasks /Run /TN "3Tot - Sao luu database" >nul 2>&1
+schtasks /Run /TN "HABATO - Sao luu database" >nul 2>&1
 timeout /t 25 /nobreak >nul
 
 :: ---------- Bao cao ket qua ----------
@@ -97,9 +97,9 @@ echo.
 echo   May tat luc 10h? Khong sao — da bat "StartWhenAvailable",
 echo   Windows se chay bu NGAY KHI BAT MAY len.
 echo.
-echo   Xem lich:      schtasks /Query /TN "3Tot - Sao luu database"
-echo   Chay tay:      schtasks /Run   /TN "3Tot - Sao luu database"
-echo   Xoa lich:      schtasks /Delete /TN "3Tot - Sao luu database" /F
+echo   Xem lich:      schtasks /Query /TN "HABATO - Sao luu database"
+echo   Chay tay:      schtasks /Run   /TN "HABATO - Sao luu database"
+echo   Xoa lich:      schtasks /Delete /TN "HABATO - Sao luu database" /F
 echo  ==========================================================
 echo.
 pause

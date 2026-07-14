@@ -369,7 +369,7 @@ export async function GET(
 
   const type = params.type
   const wb = new ExcelJS.Workbook()
-  wb.creator = "Di Động 3 Tốt"
+  wb.creator = "Habato"
   wb.created = new Date()
 
   let count = 0
@@ -401,7 +401,7 @@ export async function GET(
 
     const buffer = await wb.xlsx.writeBuffer()
     const stamp = new Date().toISOString().slice(0, 10)
-    const fileName = `3Tot_${type}_${stamp}.xlsx`
+    const fileName = `Habato_${type}_${stamp}.xlsx`
 
     return new NextResponse(buffer as any, {
       headers: {

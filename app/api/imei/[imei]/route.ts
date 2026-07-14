@@ -67,7 +67,7 @@ export async function GET(
     return NextResponse.json({
       verified: false,
       message:
-        "Không tìm thấy máy này. Có thể IMEI chưa đúng, hoặc máy chưa được bán tại 3 Tốt Mobile.",
+        "Không tìm thấy máy này. Có thể IMEI chưa đúng, hoặc máy chưa được bán tại Habato.",
       hotline: HOTLINE,
     });
   }

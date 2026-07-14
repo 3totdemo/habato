@@ -1,6 +1,6 @@
 <#
 =============================================================================
- DI ĐỘNG 3 TỐT — KHÔI PHỤC DATABASE TỪ BẢN SAO LƯU
+ Habato — KHÔI PHỤC DATABASE TỪ BẢN SAO LƯU
 =============================================================================
  File: scripts\restore.ps1
 
@@ -8,7 +8,7 @@
       Chỉ chạy khi ĐÃ MẤT dữ liệu và cần lấy lại.
 
  Cách chạy:
-   .\scripts\restore.ps1 -BackupZip "D:\3TotBackup\3tot_2026-07-13_2200.zip"
+   .\scripts\restore.ps1 -BackupZip "D:\HABATOBackup\Habato_2026-07-13_2200.zip"
 
  KHUYÊN: hãy tập khôi phục thử vào MỘT PROJECT SUPABASE KHÁC (trống) trước.
          Backup chưa từng khôi phục thử = backup chưa chắc dùng được.
@@ -53,7 +53,7 @@ if (-not $TargetDbUrl) {
 }
 
 # ---------- Giải nén ----------
-$tmp = Join-Path $env:TEMP "3tot_restore_$(Get-Random)"
+$tmp = Join-Path $env:TEMP "Habato_restore_$(Get-Random)"
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 Expand-Archive -Path $BackupZip -DestinationPath $tmp -Force
 $sql = (Get-ChildItem "$tmp\*.sql" | Select-Object -First 1).FullName

@@ -36,8 +36,8 @@ const HOTLINE_DISPLAY = "0828.17.17.17";
 const HOTLINE_TEL = "0828171717";
 
 export const metadata: Metadata = {
-  title: "Kết quả tra cứu bảo hành | Di Động 3 Tốt",
-  description: "Kết quả kiểm tra bảo hành máy theo số IMEI tại Di Động 3 Tốt.",
+  title: "Kết quả tra cứu bảo hành | Habato",
+  description: "Kết quả kiểm tra bảo hành máy theo số IMEI tại Habato.",
   robots: { index: false }, // trang kết quả — không cần Google lập chỉ mục
 };
 
@@ -96,7 +96,7 @@ async function lookup(rawImei: string): Promise<Lookup> {
     return {
       ok: false,
       message:
-        "Không tìm thấy máy này. Có thể IMEI nhập chưa đúng, hoặc máy không được mua tại Di Động 3 Tốt.",
+        "Không tìm thấy máy này. Có thể IMEI nhập chưa đúng, hoặc máy không được mua tại Habato.",
     };
   }
 
@@ -215,7 +215,7 @@ export default async function IMEIResultPage({
                       : "Đã hết hạn bảo hành"}
                   </p>
                   <p className="mt-0.5 text-xs opacity-90">
-                    Máy được mua tại Di Động 3 Tốt
+                    Máy được mua tại Habato          
                   </p>
                 </div>
               </div>
@@ -312,7 +312,7 @@ export default async function IMEIResultPage({
                 >
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      Chắc chắn đã mua tại Di Động 3 Tốt?
+                      Chắc chắn đã mua tại Habato?
                     </p>
                     <p className="mt-0.5 text-xl font-bold tracking-wide">
                       {HOTLINE_DISPLAY}
@@ -344,7 +344,7 @@ export default async function IMEIResultPage({
             Hotline {HOTLINE_DISPLAY}
           </a>
           <p>
-            © {new Date().getFullYear()} Di Động 3 Tốt. Chất lượng tốt nhất · Giá
+            © {new Date().getFullYear()} Habato. Chất lượng tốt nhất · Giá
             thành tốt nhất · Hậu mãi tốt nhất.
           </p>
         </div>

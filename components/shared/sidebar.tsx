@@ -65,7 +65,7 @@ export function Sidebar({
       <div className="flex h-16 items-center gap-2 border-b px-6">
         <Logo size={36} />
         <div className="flex flex-col leading-tight">
-          <span className="text-sm font-bold">Di Động 3 Tốt</span>
+          <span className="text-sm font-bold">Habato </span>
           <span className="text-[10px] text-muted-foreground">Chất lượng · Giá · Hậu mãi</span>
         </div>
       </div>

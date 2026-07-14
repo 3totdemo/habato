@@ -175,7 +175,7 @@ export default auth((req) => {
       return new NextResponse(
         `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tra cứu quá nhanh · Di Động 3 Tốt</title></head>
+<title>Tra cứu quá nhanh · Habato</title></head>
 <body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f8fafc;padding:24px">
 <div style="max-width:420px;text-align:center">
 <div style="font-size:44px">⏳</div>

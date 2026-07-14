@@ -40,7 +40,7 @@ export const CARE_META: Record<
     bg: "bg-red-50",
     border: "border-red-500",
     script: (n) =>
-      `Alo ${n} ạ, em bên 3TOT đây. Em gọi nhắc anh/chị khoản còn lại của đơn hàng ` +
+      `Alo ${n} ạ, em bên HABATO đây. Em gọi nhắc anh/chị khoản còn lại của đơn hàng ` +
       `đã quá hạn thanh toán rồi ạ. Anh/chị sắp xếp giúp em trong tuần này nhé? ` +
       `Anh/chị có thể chuyển khoản, hoặc ghé shop trả trực tiếp đều được ạ. ` +
       `Nếu có khó khăn gì, anh/chị cứ nói để em báo lại quản lý xem có hỗ trợ được không.`,
@@ -62,7 +62,7 @@ export const CARE_META: Record<
     bg: "bg-amber-50",
     border: "border-amber-400",
     script: (n) =>
-      `Alo ${n} ạ, em bên 3TOT đây. Em gọi nhắc nhẹ anh/chị: khoản còn lại của đơn hàng ` +
+      `Alo ${n} ạ, em bên HABATO đây. Em gọi nhắc nhẹ anh/chị: khoản còn lại của đơn hàng ` +
       `đến hạn vào cuối tuần này ạ. Em gọi trước để anh/chị chủ động sắp xếp thôi, ` +
       `không có gì gấp đâu ạ. Anh/chị chuyển khoản hoặc ghé shop đều được. ` +
       `Anh/chị dự kiến khi nào tiện thanh toán ạ?`,
@@ -82,7 +82,7 @@ export const CARE_META: Record<
     bg: "bg-green-50",
     border: "border-green-300",
     script: (n) =>
-      `Alo ${n} ạ, em bên 3TOT đây. Máy anh/chị mua bên em dùng cũng được 2 năm rồi. ` +
+      `Alo ${n} ạ, em bên HABATO đây. Máy anh/chị mua bên em dùng cũng được 2 năm rồi. ` +
       `Đợt này bên em đang thu máy cũ giá tốt, anh/chị bù thêm ít là lên đời được máy mới luôn. ` +
       `Em báo giá thu máy của anh/chị nhé?`,
     sell: "Máy mới + thu máy cũ → LÃI 2 ĐẦU. Đơn giá lớn nhất.",
@@ -96,7 +96,7 @@ export const CARE_META: Record<
     bg: "bg-teal-50",
     border: "border-teal-300",
     script: (n) =>
-      `Alo ${n} ạ, em bên 3TOT đây. Em gọi hỏi thăm máy anh/chị mua hôm trước ` +
+      `Alo ${n} ạ, em bên HABATO đây. Em gọi hỏi thăm máy anh/chị mua hôm trước ` +
       `dùng có ổn không ạ? Pin, màn, sóng, camera có gì bất thường không? ` +
       `Nếu có gì lạ anh/chị cứ mang qua em kiểm tra ngay, còn trong thời gian đổi máy. ` +
       `À, anh/chị đã có ốp với cường lực cho máy chưa ạ? Bên em còn hàng hợp máy này.`,
@@ -114,7 +114,7 @@ export const CARE_META: Record<
     bg: "bg-indigo-50",
     border: "border-indigo-300",
     script: (n) =>
-      `Alo ${n} ạ, em bên 3TOT. Máy anh/chị dùng 3 tháng rồi, mọi thứ vẫn ổn chứ ạ? ` +
+      `Alo ${n} ạ, em bên HABATO. Máy anh/chị dùng 3 tháng rồi, mọi thứ vẫn ổn chứ ạ? ` +
       `Nếu anh/chị hài lòng, cho em xin 1 đánh giá trên Google giúp shop với ạ — ` +
       `em gửi link qua Zalo cho tiện. Và nếu bạn bè anh/chị cần mua máy, ` +
       `cứ giới thiệu qua em, em để giá tốt cho người quen của mình.`,
@@ -131,7 +131,7 @@ export const CARE_META: Record<
     bg: "bg-cyan-50",
     border: "border-cyan-300",
     script: (n) =>
-      `Alo ${n} ạ, em bên 3TOT. Máy anh/chị dùng gần 1 năm rồi, thường pin bắt đầu chai ` +
+      `Alo ${n} ạ, em bên HABATO. Máy anh/chị dùng gần 1 năm rồi, thường pin bắt đầu chai ` +
       `từ mốc này. Anh/chị ghé shop em kiểm tra pin MIỄN PHÍ nhé — em đo độ chai, ` +
       `xem có cần thay không. Máy vẫn còn bảo hành nên có gì em xử lý luôn cho mình.`,
     sell:
@@ -148,7 +148,7 @@ export const CARE_META: Record<
     bg: "bg-amber-50",
     border: "border-amber-300",
     script: (n) =>
-      `Alo ${n} ạ, em bên 3TOT. Em gọi báo máy anh/chị sắp hết hạn bảo hành. ` +
+      `Alo ${n} ạ, em bên HABATO. Em gọi báo máy anh/chị sắp hết hạn bảo hành. ` +
       `Anh/chị mang máy qua em kiểm tra tổng quát MIỄN PHÍ trước khi hết hạn nhé — ` +
       `xem pin, màn, sạc còn ổn không, có gì em xử lý luôn trong bảo hành cho mình.`,
     sell: "Gia hạn BH · thay pin · dán màn · hoặc chốt đổi máy khi khách đã tới shop.",
@@ -162,7 +162,7 @@ export const CARE_META: Record<
     bg: "bg-pink-50",
     border: "border-pink-300",
     script: (n) =>
-      `Chúc mừng sinh nhật ${n} ạ! 🎉 3TOT xin gửi lời chúc sức khoẻ và nhiều niềm vui. ` +
+      `Chúc mừng sinh nhật ${n} ạ! 🎉 HABATO xin gửi lời chúc sức khoẻ và nhiều niềm vui. ` +
       `Nhân dịp này, shop tặng anh/chị 1 phần quà nhỏ (dán màn hoặc cường lực miễn phí) — ` +
       `anh/chị ghé shop lấy bất cứ lúc nào trong tháng này nhé!`,
     sell: "Không bán gì qua điện thoại. Mục tiêu: KÉO KHÁCH TỚI SHOP. Tới rồi thì bán.",
@@ -176,7 +176,7 @@ export const CARE_META: Record<
     bg: "bg-purple-50",
     border: "border-purple-300",
     script: (n) =>
-      `Alo ${n} ạ, em bên 3TOT. Lâu rồi không thấy anh/chị ghé, em gọi hỏi thăm ` +
+      `Alo ${n} ạ, em bên HABATO. Lâu rồi không thấy anh/chị ghé, em gọi hỏi thăm ` +
       `máy anh/chị dùng có ổn không ạ? Có gì cần hỗ trợ anh/chị cứ nhắn em. ` +
       `Anh/chị là khách quen của shop nên có ưu đãi riêng, khi nào cần gì anh/chị alo em nhé.`,
     sell: "KHÔNG BÁN GÌ. Mục tiêu duy nhất: GIỮ CHÂN. Mất 1 VIP = mất nhiều khách thường.",
@@ -190,7 +190,7 @@ export const CARE_META: Record<
     bg: "bg-blue-50",
     border: "border-blue-300",
     script: (n) =>
-      `Alo ${n} ạ, em bên 3TOT. Máy mới anh/chị dùng có ổn không ạ? ` +
+      `Alo ${n} ạ, em bên HABATO. Máy mới anh/chị dùng có ổn không ạ? ` +
       `À em thấy hôm đó anh/chị chưa lấy ốp với cường lực — bên em còn hàng hợp máy này, ` +
       `anh/chị ghé em dán luôn cho, nhanh lắm ạ.`,
     sell: "Ốp · cường lực · sạc · tai nghe — biên lãi cao nhất shop.",

@@ -30,7 +30,7 @@ export default async function SettingsPage() {
         <div>
           <h1 className="text-2xl font-bold">Cài đặt</h1>
           <p className="text-sm text-muted-foreground">
-            Quản trị hệ thống 3 Tốt Mobile
+            Quản trị hệ thống Habato
           </p>
         </div>
       </div>

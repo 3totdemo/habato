@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic"
 /**
  * Trang máy sắp hết bảo hành (Customer Care Hub)
  * Chủ động chăm sóc khách trước khi hết BH → tăng retention
- * Điểm khác biệt #3 của 3 Tốt Mobile so với KiotViet/Sapo
+ * Điểm khác biệt #3 của Habato so với KiotViet/Sapo
  */
 
 export default async function ExpiringWarrantyPage() {

@@ -20,20 +20,20 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://3totmobile.vn"),
+  metadataBase: new URL("https://habato.vn"),
   title: {
-    default: "3 Tốt Mobile — Chất lượng · Giá · Hậu mãi tốt nhất",
-    template: "%s | 3 Tốt Mobile",
+    default: "Habato — Chất lượng · Giá · Hậu mãi tốt nhất",
+    template: "%s | Habato",
   },
   description:
-    "Hệ thống bán và bảo hành điện thoại chính hãng 3 Tốt Mobile. Tra cứu IMEI, kiểm tra bảo hành trực tuyến.",
-  keywords: ["3 Tốt Mobile", "tra cứu IMEI", "bảo hành điện thoại", "điện thoại chính hãng"],
+    "Hệ thống bán và bảo hành điện thoại chính hãng Habato. Tra cứu IMEI, kiểm tra bảo hành trực tuyến.",
+  keywords: ["Habato", "tra cứu IMEI", "bảo hành điện thoại", "điện thoại chính hãng"],
   openGraph: {
     type: "website",
     locale: "vi_VN",
-    url: "https://3totmobile.vn",
-    siteName: "3 Tốt Mobile",
-    title: "3 Tốt Mobile — Chất lượng · Giá · Hậu mãi tốt nhất",
+    url: "https://habato.vn",
+    siteName: "Habato",
+    title: "Habato — Chất lượng · Giá · Hậu mãi tốt nhất",
     description: "Điện thoại chính hãng, giá tốt nhất, hậu mãi trọn vòng đời.",
   },
   robots: { index: true, follow: true },

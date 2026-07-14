@@ -56,7 +56,7 @@ export function Receipt80mm({
     >
       {/* ===== HEADER: THÔNG TIN SHOP ===== */}
       <div className="text-center">
-        <div className="text-base font-bold tracking-wide">DI ĐỘNG 3 TỐT</div>
+        <div className="text-base font-bold tracking-wide">HABATO</div>
         <div className="text-[10px] italic">
           Chất lượng · Giá · Hậu mãi
         </div>
@@ -234,7 +234,7 @@ export function Receipt80mm({
       {/* ===== FOOTER ===== */}
       <div className="text-center text-[10px]">
         <div className="font-bold">TRA CỨU BẢO HÀNH ONLINE</div>
-        <div className="font-bold">3totmobile.vn/tra-cuu-imei</div>
+        <div className="font-bold">habato.vn/tra-cuu-imei</div>
         <div className="mt-2 text-[11px] font-semibold">
           Cảm ơn quý khách — Hẹn gặp lại!
         </div>
