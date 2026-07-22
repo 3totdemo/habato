@@ -2,6 +2,7 @@ import Link from "next/link"
 import { auth } from "@/auth"
 import { Card } from "@/components/ui/card"
 import { Settings, UsersRound, ChevronRight, Database, Download } from "lucide-react"
+import { SHOP } from "@/lib/shop-config"
 
 export const dynamic = "force-dynamic"
 
@@ -30,7 +31,7 @@ export default async function SettingsPage() {
         <div>
           <h1 className="text-2xl font-bold">Cài đặt</h1>
           <p className="text-sm text-muted-foreground">
-            Quản trị hệ thống 3 Tốt Mobile
+            Quản trị hệ thống {SHOP.name}
           </p>
         </div>
       </div>

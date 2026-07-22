@@ -1,8 +1,9 @@
 import { cn } from "@/lib/utils";
 import { Award, TrendingDown, ShieldCheck } from "lucide-react";
+import { SHOP } from "@/lib/shop-config"
 
 /**
- * BA TỐT SCORE — Badge độc quyền của 3 Tốt Mobile
+ * SCORE BADGE — cam kết chất lượng của shop
  * Điểm khác biệt hoá #1 — hiển thị ở mọi màn hình có sản phẩm
  *
  * ⚠️ TÊN GÂY HIỂU NHẦM: đây KHÔNG phải điểm số, không có công thức tính.
@@ -59,7 +60,7 @@ export function BaTotScore({
         className
       )}
       role="group"
-      aria-label="3 Tốt Score - cam kết chất lượng, giá và hậu mãi"
+      aria-label={`${SHOP.shortName} Score - cam kết chất lượng, giá và hậu mãi`}
     >
       {/* Cam kết 1: Chất lượng — nguyên câu người nhập chọn/gõ */}
       <div

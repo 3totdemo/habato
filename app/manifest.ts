@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: SHOP.name,
     short_name: SHOP.shortName,
-    description: "Quản lý bán hàng · kho · bảo hành — Di Động 3 Tốt",
+    description: `Quản lý bán hàng · kho · bảo hành — ${SHOP.name}`,
     start_url: "/",
     scope: "/",
     display: "standalone",

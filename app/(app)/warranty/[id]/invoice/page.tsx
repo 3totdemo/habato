@@ -4,6 +4,7 @@ import Link from "next/link"
 import { RepairInvoice80mm } from "@/components/shared/repair-invoice-80mm"
 import { PrintButton } from "../print/print-button"
 import { ArrowLeft } from "lucide-react"
+import { SHOP } from "@/lib/shop-config"
 
 export const dynamic = "force-dynamic"
 
@@ -95,7 +96,7 @@ export default async function RepairInvoicePage({
                 : null
             }
             branch={{
-              name: branch?.name ?? "Di Động 3 Tốt",
+              name: branch?.name ?? SHOP.name,
               address: branch?.address ?? null,
               phone: branch?.phone ?? null,
             }}

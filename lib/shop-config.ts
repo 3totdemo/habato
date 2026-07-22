@@ -23,17 +23,23 @@
  * ════════════════════════════════════════════════════════════════════════ */
 export const SHOP = {
   /** Tên đầy đủ — hiện ở đầu hoá đơn, trang đăng nhập, tiêu đề trình duyệt */
-  name: "Di Động 3 Tốt",
-  /** Tên ngắn — hiện ở thanh bên khi màn hình hẹp */
-  shortName: "3 Tốt",
-  /** Khẩu hiệu — dưới tên shop */
-  slogan: "Chất lượng · Giá · Hậu mãi",
-  /** Tên miền — dùng cho liên kết tra cứu IMEI gửi khách */
+  name: "Habato",
+  /** Tên ngắn — hiện ở thanh bên khi màn hình hẹp, tên app khi cài lên điện thoại */
+  shortName: "Habato",
+  /** Khẩu hiệu — dưới tên shop, trên hoá đơn, trong thẻ SEO */
+  slogan: "Chất lượng · Giá tốt · Hậu mãi",           // ← SỬA cho đúng cam kết của shop
+  /** Tên miền — dùng cho liên kết tra cứu IMEI gửi khách + thẻ SEO */
   domain: "habato.vn",
-  /** Số hotline chung (để trống nếu mỗi chi nhánh một số) */
-  hotline: "",
+  /** Hotline hiển thị (có dấu chấm cho dễ đọc). Để "" nếu chưa có. */
+  hotline: "0000.00.00.00",                            // ← SỬA
+  /** Cùng số trên nhưng liền, dùng cho nút gọi trên điện thoại */
+  hotlineTel: "0000000000",                            // ← SỬA
   /** Đường dẫn logo trong thư mục public/ */
   logo: "/logo.png",
+  /** Tên chương trình bảo hành — hiện ở menu, tiêu đề trang, phiếu sửa chữa */
+  careBrand: "Habato Care+",
+  /** Tiền tố tên file Excel/báo cáo tải về */
+  filePrefix: "Habato",
 } as const
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -46,16 +52,11 @@ export const SHOP = {
 export const SEED_BRANCHES = [
   {
     id: "shop1", // mã ngắn, không dấu — dùng làm khoá
-    name: "Shop 1 · 41 Quang Trung",
-    address: "41 Quang Trung",
-    phone: "",
+    name: "Chi nhánh 1",                               // ← SỬA
+    address: "Địa chỉ chi nhánh 1",                    // ← SỬA
+    phone: "",                                          // ← SỬA (để trống thì dùng hotline chung)
   },
-  {
-    id: "shop2",
-    name: "Shop 2 · 145 Quang Trung",
-    address: "145 Quang Trung",
-    phone: "",
-  },
+  // Thêm/bớt chi nhánh tuỳ shop. Sau khi seed xong thì sửa ở trang Cài đặt.
 ] as const
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -189,10 +190,10 @@ export const DEBT_CONFIG = {
  *    để nguyên khi shop bắt đầu bán hàng thật.
  * ════════════════════════════════════════════════════════════════════════ */
 export const SEED_USERS = [
-  { email: "owner@shop.vn", name: "Chủ shop", role: "OWNER" },
-  { email: "manager@shop.vn", name: "Quản lý", role: "MANAGER" },
-  { email: "sales@shop.vn", name: "Nhân viên bán hàng", role: "SALES" },
-  { email: "cskh@shop.vn", name: "Chăm sóc khách hàng", role: "CSKH" },
-  { email: "ketoan@shop.vn", name: "Kế toán", role: "ACCOUNTING" },
-  { email: "kho@shop.vn", name: "Nhân viên kho", role: "WAREHOUSE" },
+  { email: "owner@habato.vn", name: "Chủ shop", role: "OWNER" },
+  { email: "manager@habato.vn", name: "Quản lý", role: "MANAGER" },
+  { email: "sales@habato.vn", name: "Nhân viên bán hàng", role: "SALES" },
+  { email: "cskh@habato.vn", name: "Chăm sóc khách hàng", role: "CSKH" },
+  { email: "ketoan@habato.vn", name: "Kế toán", role: "ACCOUNTING" },
+  { email: "kho@habato.vn", name: "Nhân viên kho", role: "WAREHOUSE" },
 ] as const

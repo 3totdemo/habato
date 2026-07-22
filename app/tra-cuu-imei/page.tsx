@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Shield, Search, CheckCircle2, XCircle, Phone } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
 import type { Metadata } from "next";
+import { SHOP } from "@/lib/shop-config"
 
 /**
  * Trang PUBLIC tra cứu IMEI - Điểm khác biệt #4
@@ -13,16 +14,16 @@ import type { Metadata } from "next";
  * Chỉ trả: tên sản phẩm · ngày bắt đầu BH · ngày kết thúc BH · hotline
  */
 
-const HOTLINE_DISPLAY = "0828.17.17.17";
-const HOTLINE_TEL = "0828171717";
+const HOTLINE_DISPLAY = SHOP.hotline;
+const HOTLINE_TEL = SHOP.hotlineTel;
 
 export const metadata: Metadata = {
-  title: "Tra cứu IMEI · Kiểm tra bảo hành máy | Di Động 3 Tốt",
+  title: `Tra cứu IMEI · Kiểm tra bảo hành máy | ${SHOP.name}`,
   description:
-    "Nhập IMEI để kiểm tra điện thoại có phải mua tại Di Động 3 Tốt và còn bao nhiêu ngày bảo hành. Miễn phí, không cần đăng nhập.",
+    `Nhập IMEI để kiểm tra điện thoại có phải mua tại ${SHOP.name} và còn bao nhiêu ngày bảo hành. Miễn phí, không cần đăng nhập.`,
   alternates: { canonical: "/tra-cuu-imei" },
   openGraph: {
-    title: "Tra cứu IMEI Di Động 3 Tốt",
+    title: `Tra cứu IMEI ${SHOP.name}`,
     description: "Kiểm tra máy chính hãng và bảo hành trực tuyến.",
     type: "website",
   },
@@ -46,7 +47,7 @@ const faqSchema = {
       name: "Vì sao cần tra cứu IMEI?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Tra cứu IMEI giúp bạn xác thực máy có phải mua tại Di Động 3 Tốt, đồng thời kiểm tra thời hạn bảo hành còn lại.",
+        text: `Tra cứu IMEI giúp bạn xác thực máy có phải mua tại ${SHOP.name}, đồng thời kiểm tra thời hạn bảo hành còn lại.`,
       },
     },
     {
@@ -54,7 +55,7 @@ const faqSchema = {
       name: "Máy tôi không hiện kết quả nghĩa là gì?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Nếu tra không có kết quả, có thể máy không phải mua tại Di Động 3 Tốt, hoặc IMEI nhập sai. Vui lòng kiểm tra lại hoặc gọi hotline 0828.17.17.17.",
+        text: `Nếu tra không có kết quả, có thể máy không phải mua tại ${SHOP.name}, hoặc IMEI nhập sai. Vui lòng kiểm tra lại hoặc liên hệ shop${SHOP.hotline ? ` theo số ${SHOP.hotline}` : ""}.`,
       },
     },
     {
@@ -62,7 +63,7 @@ const faqSchema = {
       name: "Bảo hành được tính từ ngày nào?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Thời hạn bảo hành được tính từ ngày xuất hoá đơn mua máy tại Di Động 3 Tốt.",
+        text: `Thời hạn bảo hành được tính từ ngày xuất hoá đơn mua máy tại ${SHOP.name}.`,
       },
     },
   ],
@@ -101,7 +102,7 @@ export default function IMEILookupPage() {
           <div className="mx-auto max-w-2xl text-center">
             <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5 text-sm font-medium text-primary">
               <Shield className="h-4 w-4" />
-              Cam kết “Hậu mãi tốt nhất” của Di Động 3 Tốt
+              Cam kết hậu mãi của {SHOP.name}
             </div>
             <h1 className="mb-4 text-4xl font-bold tracking-tight md:text-5xl">
               Tra cứu IMEI &<br />
@@ -159,7 +160,7 @@ export default function IMEILookupPage() {
               {
                 icon: CheckCircle2,
                 title: "Xác thực chính hãng",
-                desc: "Kiểm tra máy có thực sự mua tại Di Động 3 Tốt trong vài giây.",
+                desc: `Kiểm tra máy có thực sự mua tại ${SHOP.name} trong vài giây.`,
               },
               {
                 icon: Shield,
@@ -193,7 +194,7 @@ export default function IMEILookupPage() {
               Hotline {HOTLINE_DISPLAY}
             </a>
             <p>
-              © {new Date().getFullYear()} Di Động 3 Tốt. Chất lượng tốt nhất · Giá
+              © {new Date().getFullYear()} {SHOP.name}. {SHOP.slogan}
               thành tốt nhất · Hậu mãi tốt nhất.
             </p>
           </div>

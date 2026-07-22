@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useSession } from "next-auth/react"
 import { FileSpreadsheet, Loader2 } from "lucide-react"
+import { SHOP } from "@/lib/shop-config"
 
 /**
  * NÚT XUẤT EXCEL — chỉ hiện với OWNER
@@ -60,7 +61,7 @@ export function ExportExcelButton({
       const cd = res.headers.get("Content-Disposition") || ""
       const m = cd.match(/filename="(.+?)"/)
       a.download =
-        m?.[1] || `3Tot_${type}_${new Date().toISOString().slice(0, 10)}.xlsx`
+        m?.[1] || `${SHOP.filePrefix}_${type}_${new Date().toISOString().slice(0, 10)}.xlsx`
 
       document.body.appendChild(a)
       a.click()

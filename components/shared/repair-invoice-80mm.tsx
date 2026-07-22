@@ -1,6 +1,7 @@
 "use client"
 
 import { formatVND, formatIMEI } from "@/lib/utils"
+import { SHOP } from "@/lib/shop-config"
 
 /**
  * ============================================================================
@@ -76,7 +77,7 @@ export function RepairInvoice80mm({ invoice, customer, branch, staff }: Props) {
     >
       {/* ── Đầu phiếu ── */}
       <div className="text-center leading-tight">
-        <div className="text-base font-bold">DI ĐỘNG 3 TỐT</div>
+        <div className="text-base font-bold">{SHOP.name.toUpperCase()}</div>
         <div className="text-[10px]">{branch.name}</div>
         {branch.address && <div className="text-[10px]">{branch.address}</div>}
         {branch.phone && <div className="text-[10px]">ĐT: {branch.phone}</div>}
@@ -187,7 +188,7 @@ export function RepairInvoice80mm({ invoice, customer, branch, staff }: Props) {
         <div className="mt-1.5 text-center">
           Vui lòng giữ hoá đơn để được bảo hành.
         </div>
-        <div className="text-center">Tra cứu: 3totmobile.vn/tra-cuu-imei</div>
+        <div className="text-center">Tra cứu: {SHOP.domain}/tra-cuu-imei</div>
         <div className="mt-1 text-center font-bold">
           Cảm ơn quý khách — Chất lượng · Giá · Hậu mãi
         </div>

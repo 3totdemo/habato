@@ -9,6 +9,7 @@ import { signOut } from "next-auth/react"
 import { cn } from "@/lib/utils"
 import { BranchSwitcher } from "./branch-switcher"
 import { Logo } from "@/components/shared/logo"
+import { SHOP } from "@/lib/shop-config"
 import {
   Menu,
   X,
@@ -45,7 +46,7 @@ const menu = [
   { href: "/thu-cu", label: "Thu máy cũ", icon: Recycle, roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "WAREHOUSE", "ACCOUNTING"] },
   { href: "/kiem-kho", label: "Kiểm kho", icon: ClipboardCheck, roles: ["OWNER", "ADMIN", "MANAGER", "WAREHOUSE", "ACCOUNTING"] },
   { href: "/customers", label: "Khách hàng", icon: Users, roles: ["OWNER", "ADMIN", "MANAGER", "CSKH", "SALES"] },
-  { href: "/warranty", label: "3 Tốt Care+", icon: Wrench, roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "CSKH", "WAREHOUSE"] },
+  { href: "/warranty", label: SHOP.careBrand, icon: Wrench, roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "CSKH", "WAREHOUSE"] },
   { href: "/inventory", label: "Kho", icon: Warehouse, roles: ["OWNER", "ADMIN", "MANAGER", "WAREHOUSE"] },
   { href: "/purchases", label: "Nhập hàng", icon: PackagePlus, roles: ["OWNER", "ADMIN", "MANAGER", "WAREHOUSE"] },
   { href: "/suppliers", label: "Công nợ NCC", icon: Truck, roles: ["OWNER", "ADMIN", "ACCOUNTING"] },
@@ -87,7 +88,7 @@ export function MobileNav({
       <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b bg-card px-4 md:hidden">
         <div className="flex items-center gap-2">
           <Logo size={28} />
-          <span className="text-sm font-bold">Di Động 3 Tốt</span>
+          <span className="text-sm font-bold">{SHOP.name}</span>
         </div>
         <button
           type="button"
@@ -111,7 +112,7 @@ export function MobileNav({
             <div className="flex h-14 items-center justify-between border-b px-4">
               <div className="flex items-center gap-2">
                 <Logo size={28} />
-                <span className="text-sm font-bold">Di Động 3 Tốt</span>
+                <span className="text-sm font-bold">{SHOP.name}</span>
               </div>
               <button
                 type="button"

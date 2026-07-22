@@ -1,6 +1,6 @@
 import type { Config } from "tailwindcss";
 
-// 3 Tốt Mobile - Warm Neutral palette
+// Habato - Warm Neutral palette
 // Khác biệt hoá vs KiotViet/Sapo (SaaS xanh công nghiệp)
 const config: Config = {
   darkMode: ["class"],

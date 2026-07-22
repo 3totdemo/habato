@@ -1,5 +1,6 @@
 import { auth } from "@/auth"
 import { NextResponse } from "next/server"
+import { SHOP } from "@/lib/shop-config"
 
 /**
  * Middleware phân quyền route cho 7 vai trò:
@@ -190,7 +191,7 @@ export default auth((req) => {
           {
             verified: false,
             error: "Bạn tra cứu quá nhanh. Vui lòng thử lại sau ít phút.",
-            hotline: "0828.17.17.17",
+            hotline: SHOP.hotline,
           },
           { status: 429, headers: { "Retry-After": String(retryAfter) } }
         )
@@ -199,7 +200,7 @@ export default auth((req) => {
       return new NextResponse(
         `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tra cứu quá nhanh · Di Động 3 Tốt</title></head>
+<title>Tra cứu quá nhanh · ${SHOP.name}</title></head>
 <body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f8fafc;padding:24px">
 <div style="max-width:420px;text-align:center">
 <div style="font-size:44px">⏳</div>
@@ -207,8 +208,8 @@ export default auth((req) => {
 <p style="color:#64748b;font-size:14px;line-height:1.6;margin:0 0 20px">
 Vui lòng đợi khoảng ${retryAfter} giây rồi thử lại.<br>
 Cần hỗ trợ gấp, gọi hotline bên dưới.</p>
-<a href="tel:0828171717" style="display:inline-block;background:#da251d;color:#fff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600">
-📞 0828.17.17.17</a>
+<a href="tel:${SHOP.hotlineTel}" style="display:inline-block;background:#da251d;color:#fff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600">
+📞 ${SHOP.hotline}</a>
 <p style="margin-top:22px"><a href="/tra-cuu-imei" style="color:#64748b;font-size:13px">← Quay lại tra cứu</a></p>
 </div></body></html>`,
         {

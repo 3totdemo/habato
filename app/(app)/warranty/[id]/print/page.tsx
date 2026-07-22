@@ -2,11 +2,12 @@ import { db } from "@/lib/db"
 import { notFound } from "next/navigation"
 import { RepairReceipt80mm } from "@/components/shared/repair-receipt-80mm"
 import { PrintButton } from "./print-button"
+import { SHOP } from "@/lib/shop-config"
 
 /**
  * app/(app)/warranty/[id]/print/page.tsx  (FILE MỚI)
  * ─────────────────────────────────────────────────────────────
- * Trang IN biên nhận sửa chữa / bảo hành cho phiếu 3 Tốt Care+.
+ * Trang IN biên nhận sửa chữa / bảo hành cho phiếu Care+.
  * Máy shop → lấy chi nhánh qua unit.branch; máy lạ → qua warranty.branchId.
  */
 export default async function PrintWarrantyPage({
@@ -73,7 +74,7 @@ export default async function PrintWarrantyPage({
                 : null
             }
             branch={{
-              name: branch?.name ?? "DI ĐỘNG 3 TỐT",
+              name: branch?.name ?? SHOP.name.toUpperCase(),
               address: branch?.address ?? "",
               phone: branch?.phone ?? "",
             }}

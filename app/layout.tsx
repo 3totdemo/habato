@@ -3,6 +3,7 @@ import { Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers"
 import { SWRegister } from "@/components/shared/sw-register"
+import { SHOP } from "@/lib/shop-config"
 
 // Font Be Vietnam Pro - tối ưu tiếng Việt có dấu, khác Inter chung chung
 const beVietnam = Be_Vietnam_Pro({
@@ -21,20 +22,20 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://3totmobile.vn"),
+  metadataBase: new URL(`https://${SHOP.domain}`),
   title: {
-    default: "3 Tốt Mobile — Chất lượng tốt nhất · Giá thành tốt nhất · Hậu mãi tốt nhất",
-    template: "%s | 3 Tốt Mobile",
+    default: `${SHOP.name} — ${SHOP.slogan}`,
+    template: `%s | ${SHOP.name}`,
   },
   description:
-    "Hệ thống bán và bảo hành điện thoại chính hãng 3 Tốt Mobile. Tra cứu IMEI, kiểm tra bảo hành trực tuyến.",
-  keywords: ["3 Tốt Mobile", "tra cứu IMEI", "bảo hành điện thoại", "điện thoại chính hãng"],
+    `Hệ thống bán và bảo hành điện thoại chính hãng ${SHOP.name}. Tra cứu IMEI, kiểm tra bảo hành trực tuyến.`,
+  keywords: [SHOP.name, "tra cứu IMEI", "bảo hành điện thoại", "điện thoại chính hãng"],
   openGraph: {
     type: "website",
     locale: "vi_VN",
-    url: "https://3totmobile.vn",
-    siteName: "3 Tốt Mobile",
-    title: "3 Tốt Mobile — Chất lượng tốt nhất · Giá thành tốt nhất · Hậu mãi tốt nhất",
+    url: `https://${SHOP.domain}`,
+    siteName: SHOP.name,
+    title: `${SHOP.name} — ${SHOP.slogan}`,
     description: "Điện thoại chính hãng, giá tốt nhất, hậu mãi trọn đời.",
   },
   robots: { index: true, follow: true },
@@ -42,7 +43,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "3 Tốt",
+    title: SHOP.shortName,
   },
   icons: {
     icon: "/favicon.svg",

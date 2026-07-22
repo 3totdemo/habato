@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * TRẠNG THÁI PHIẾU 3 TỐT CARE+ — NGUỒN DUY NHẤT
+ * TRẠNG THÁI PHIẾU CARE+ — NGUỒN DUY NHẤT
  * ----------------------------------------------------------------------------
  * Trước đây danh sách trạng thái được chép tay ở 4 nơi (trang danh sách, chi
  * tiết phiếu, ô cập nhật, trang đơn hàng). Thêm một trạng thái là phải nhớ sửa

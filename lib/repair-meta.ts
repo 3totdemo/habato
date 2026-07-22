@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * PHÂN LOẠI PHIẾU 3 TỐT CARE+ — quản lý đơn sửa chữa theo nhóm việc
+ * PHÂN LOẠI PHIẾU CARE+ — quản lý đơn sửa chữa theo nhóm việc
  * ----------------------------------------------------------------------------
  * Lấy đúng 6 nhóm chủ shop đang dùng ngoài thực tế (bảng tính Excel).
  * Mỗi nhóm một màu để nhìn bảng là phân biệt được ngay, không phải đọc chữ.

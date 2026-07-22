@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { isValidIMEI } from "@/lib/utils";
+import { SHOP } from "@/lib/shop-config"
 
 /**
  * API PUBLIC tra cứu BẢO HÀNH theo IMEI
@@ -31,7 +32,7 @@ import { isValidIMEI } from "@/lib/utils";
  * ⚠️ Quan hệ trong schema là orderItems (MẢNG), không phải orderItem
  */
 
-const HOTLINE = "0828.17.17.17";
+const HOTLINE = SHOP.hotline;
 
 /**
  * Máy chỉ có bảo hành hiệu lực khi ĐANG nằm trong tay khách.
@@ -91,7 +92,7 @@ export async function GET(
     return NextResponse.json({
       verified: false,
       message:
-        "Không tìm thấy máy này. Có thể IMEI chưa đúng, hoặc máy chưa được bán tại Di Động 3 Tốt.",
+        `Không tìm thấy máy này. Có thể IMEI chưa đúng, hoặc máy chưa được bán tại ${SHOP.name}.`,
       hotline: HOTLINE,
     });
   }

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { BranchSwitcher } from "./branch-switcher";
 import { Logo } from "@/components/shared/logo"
 import { Home, ShoppingCart, Receipt, Undo2, Package, PackagePlus, Truck, Users, Wrench, Warehouse, BarChart3, ScrollText, Settings, PhoneCall, Wallet, CalendarClock, HandCoins, Recycle, ClipboardCheck } from "lucide-react";
+import { SHOP } from "@/lib/shop-config"
 
 /**
  * Sidebar chính - lọc menu theo 7 vai trò + đổi chi nhánh
@@ -23,7 +24,7 @@ const menu = [
   { href: "/thu-cu", label: "Thu máy cũ", icon: Recycle, roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "WAREHOUSE", "ACCOUNTING"], },
   { href: "/kiem-kho", label: "Kiểm kho", icon: ClipboardCheck, roles: ["OWNER", "ADMIN", "MANAGER", "WAREHOUSE", "ACCOUNTING"], },
   { href: "/customers", label: "Khách hàng", icon: Users, roles: ["OWNER", "ADMIN", "MANAGER", "CSKH", "SALES"], },
-  { href: "/warranty", label: "3 Tốt Care+", icon: Wrench, roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "CSKH", "WAREHOUSE"] },
+  { href: "/warranty", label: SHOP.careBrand, icon: Wrench, roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "CSKH", "WAREHOUSE"] },
   { href: "/inventory", label: "Kho", icon: Warehouse, roles: ["OWNER", "ADMIN", "MANAGER", "WAREHOUSE"] },
   { href: "/purchases", label: "Nhập hàng", icon: PackagePlus, roles: ["OWNER", "ADMIN", "MANAGER", "WAREHOUSE"] },
   { href: "/suppliers", label: "Công nợ NCC", icon: Truck, roles: ["OWNER", "ADMIN", "ACCOUNTING"] },
@@ -70,8 +71,8 @@ export function Sidebar({
       <div className="flex h-16 items-center gap-2 border-b px-6">
         <Logo size={36} />
         <div className="flex flex-col leading-tight">
-          <span className="text-sm font-bold">Di Động 3 Tốt</span>
-          <span className="text-[10px] text-muted-foreground">Chất lượng · Giá · Hậu mãi</span>
+          <span className="text-sm font-bold">{SHOP.name}</span>
+          <span className="text-[10px] text-muted-foreground">{SHOP.slogan}</span>
         </div>
       </div>
 

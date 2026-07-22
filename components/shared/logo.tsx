@@ -3,7 +3,7 @@ import { SHOP } from "@/lib/shop-config"
 import { cn } from "@/lib/utils"
 
 /**
- * LOGO DÙNG CHUNG — Di Động 3 Tốt
+ * LOGO DÙNG CHUNG — đọc tên shop từ lib/shop-config.ts
  *
  * Dùng ở: sidebar · trang đăng nhập · trang tra cứu IMEI · trang kết quả
  * Sau này đổi logo → chỉ thay file public/logo.png, KHÔNG phải sửa code ở 4 nơi.

@@ -15,6 +15,7 @@ import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { Logo } from "@/components/shared/logo";
 import { isValidIMEI } from "@/lib/utils";
+import { SHOP } from "@/lib/shop-config"
 
 /**
  * KẾT QUẢ TRA CỨU BẢO HÀNH — PUBLIC, không cần đăng nhập
@@ -32,12 +33,12 @@ import { isValidIMEI } from "@/lib/utils";
  * ❌ TUYỆT ĐỐI KHÔNG hiện: tên/SĐT khách, giá bán, giá vốn, tình trạng máy, chi nhánh.
  */
 
-const HOTLINE_DISPLAY = "0828.17.17.17";
-const HOTLINE_TEL = "0828171717";
+const HOTLINE_DISPLAY = SHOP.hotline;
+const HOTLINE_TEL = SHOP.hotlineTel;
 
 export const metadata: Metadata = {
-  title: "Kết quả tra cứu bảo hành | Di Động 3 Tốt",
-  description: "Kết quả kiểm tra bảo hành máy theo số IMEI tại Di Động 3 Tốt.",
+  title: `Kết quả tra cứu bảo hành | ${SHOP.name}`,
+  description: `Kết quả kiểm tra bảo hành máy theo số IMEI tại ${SHOP.name}.`,
   robots: { index: false }, // trang kết quả — không cần Google lập chỉ mục
 };
 
@@ -102,7 +103,7 @@ async function lookup(rawImei: string): Promise<Lookup> {
     return {
       ok: false,
       message:
-        "Không tìm thấy máy này. Có thể IMEI nhập chưa đúng, hoặc máy không được mua tại Di Động 3 Tốt.",
+        `Không tìm thấy máy này. Có thể IMEI nhập chưa đúng, hoặc máy không được mua tại ${SHOP.name}.`,
     };
   }
 
@@ -221,7 +222,7 @@ export default async function IMEIResultPage({
                       : "Đã hết hạn bảo hành"}
                   </p>
                   <p className="mt-0.5 text-xs opacity-90">
-                    Máy được mua tại Di Động 3 Tốt
+                    Máy được mua tại {SHOP.name}
                   </p>
                 </div>
               </div>
@@ -318,7 +319,7 @@ export default async function IMEIResultPage({
                 >
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      Chắc chắn đã mua tại Di Động 3 Tốt?
+                      Chắc chắn đã mua tại {SHOP.name}?
                     </p>
                     <p className="mt-0.5 text-xl font-bold tracking-wide">
                       {HOTLINE_DISPLAY}
@@ -350,7 +351,7 @@ export default async function IMEIResultPage({
             Hotline {HOTLINE_DISPLAY}
           </a>
           <p>
-            © {new Date().getFullYear()} Di Động 3 Tốt. Chất lượng tốt nhất · Giá
+            © {new Date().getFullYear()} {SHOP.name}. {SHOP.slogan}
             thành tốt nhất · Hậu mãi tốt nhất.
           </p>
         </div>

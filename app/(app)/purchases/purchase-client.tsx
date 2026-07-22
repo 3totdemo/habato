@@ -61,7 +61,7 @@ import {
  *   Placeholder là chữ GỢI Ý — KHÔNG BAO GIỜ được lưu vào DB.
  *   Nhân viên bận, không gõ → condition = null → bảng kho rơi về qualityGrade
  *   (mặc định = A) → mọi máy đều hiện "Loại A" = HÀNG NGUYÊN SEAL.
- *   Shop 3 Tốt bán chủ yếu MÁY QUA SỬ DỤNG → thông tin này SAI BẢN CHẤT.
+ *   Shop bán chủ yếu MÁY QUA SỬ DỤNG → thông tin này SAI BẢN CHẤT.
  *
  * VÌ SAO KHÔNG CHỈ ĐẶT defaultValue MÀ PHẢI CÓ NÚT:
  *   Nếu chỉ điền sẵn 1 dòng chữ, nhân viên sẽ để nguyên cho MỌI máy —
@@ -81,7 +81,7 @@ const CONDITION_PRESETS = [
   "Hàng KH PASS",
 ] as const
 
-/** Mặc định của shop 3 Tốt — hàng qua sử dụng, zin, hình thức đẹp */
+/** Mặc định của shop — hàng qua sử dụng, zin, hình thức đẹp */
 const DEFAULT_CONDITION = "Zin All · HT 98-99%"
 
 /* ==========================================================================

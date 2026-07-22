@@ -18,6 +18,7 @@ import {
 } from "@/lib/repair-meta"
 import { getRepairPlaces } from "@/actions/warranty"
 import { useEffect } from "react"
+import { SHOP } from "@/lib/shop-config"
 import {
   ArrowLeft,
   User,
@@ -32,7 +33,7 @@ import {
 } from "lucide-react"
 
 /**
- * Tạo phiếu 3 Tốt Care+ — /warranty/new  (BẢN TIẾP NHẬN CHUẨN SỬA CHỮA)
+ * Tạo phiếu Care+ — /warranty/new  (BẢN TIẾP NHẬN CHUẨN SỬA CHỮA)
  *
  * ✅ IMEI/Serial là TUỲ CHỌN — máy hỏng/không lên nguồn vẫn tiếp nhận được.
  *    Nút "Tra" chỉ để TỰ ĐIỀN khi máy shop đã bán (tiện lợi, không bắt buộc).
@@ -147,7 +148,7 @@ export default function NewWarrantyPage() {
           </Link>
         </Button>
         <div>
-          <h1 className="text-2xl font-bold">Tạo phiếu 3 Tốt Care+</h1>
+          <h1 className="text-2xl font-bold">Tạo phiếu {SHOP.careBrand}</h1>
           <p className="text-sm text-muted-foreground">
             Tiếp nhận máy sửa chữa · máy không lên nguồn vẫn nhận được
           </p>

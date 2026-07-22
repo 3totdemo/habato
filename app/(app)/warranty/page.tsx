@@ -5,6 +5,7 @@ import { cn, formatIMEI, formatVND, formatDateTime } from "@/lib/utils"
 import { db } from "@/lib/db"
 import { auth } from "@/auth"
 import { DateRangeFilter } from "@/components/shared/date-range-filter"
+import { SHOP } from "@/lib/shop-config"
 import {
   MobileList,
   MobileCard,
@@ -35,7 +36,7 @@ import { Wrench, Plus, Clock, ChevronLeft, ChevronRight,
 export const dynamic = "force-dynamic"
 
 /**
- * Trang Bảo hành — danh sách phiếu BH (3 Tốt Care+)
+ * Trang Bảo hành — danh sách phiếu BH (Care+)
  *
  * ⚠️ ENUM CHUẨN THEO schema.prisma:
  *    WarrantyStatus = ACTIVE · IN_REPAIR · DONE · REJECTED · EXPIRED
@@ -168,7 +169,7 @@ export default async function WarrantyPage({
             <Wrench className="h-5 w-5 text-primary" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold">3 Tốt Care+</h1>
+            <h1 className="text-2xl font-bold">{SHOP.careBrand}</h1>
             <p className="text-sm text-muted-foreground">
               Sửa chữa & Bảo hành — tra theo IMEI/Serial
             </p>

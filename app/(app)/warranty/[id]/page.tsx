@@ -13,7 +13,7 @@ import { getStockParts } from "@/actions/warranty-parts"
 export const dynamic = "force-dynamic"
 
 /**
- * Chi tiết phiếu 3 Tốt Care+ (bảo hành / sửa chữa)
+ * Chi tiết phiếu Care+ (bảo hành / sửa chữa)
  * ⚠️ WarrantyStatus: ACTIVE · IN_REPAIR · DONE · REJECTED · EXPIRED
  * 🆕 unit có thể null (máy khách mua nơi khác) → mọi chỗ dùng unit đều phải guard.
  *

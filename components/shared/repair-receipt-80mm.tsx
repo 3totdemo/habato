@@ -1,11 +1,12 @@
 "use client"
 
 import { formatVND, formatIMEI } from "@/lib/utils"
+import { SHOP } from "@/lib/shop-config"
 
 /**
  * components/shared/repair-receipt-80mm.tsx
  * ─────────────────────────────────────────────────────────────
- * Biên nhận 3 TỐT CARE+ — số hoá từ phiếu giấy của shop.
+ * Biên nhận CARE+ — số hoá từ phiếu giấy của shop.
  * Máy không lên nguồn vẫn in được (IMEI để trống).
  */
 interface Props {
@@ -67,8 +68,8 @@ export function RepairReceipt80mm({ warranty, customer, branch, staff }: Props) 
     >
       {/* HEADER */}
       <div className="text-center">
-        <div className="text-lg font-bold tracking-wide">3 TỐT CARE+</div>
-        <div className="text-[11px] font-bold">HOTLINE: 0828.17.17.17</div>
+        <div className="text-lg font-bold tracking-wide">{SHOP.careBrand.toUpperCase()}</div>
+        <div className="text-[11px] font-bold">HOTLINE: {SHOP.hotline}</div>
         <div className="mt-1 text-[10px] italic">{branch.address || "Số 41 và Số 145 Quang Trung, P.Trần Hưng Đạo, Hưng Yên"}</div>
       </div>
 
@@ -144,7 +145,7 @@ export function RepairReceipt80mm({ warranty, customer, branch, staff }: Props) 
       </div>
 
       <div className="mt-2 text-center text-[10px] font-semibold">
-        Cảm ơn quý khách — 3totmobile.vn
+        Cảm ơn quý khách — {SHOP.domain}
       </div>
     </div>
   )

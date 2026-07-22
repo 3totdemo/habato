@@ -1,0 +1,73 @@
+════════════════════════════════════════════════════════════════
+  GÓI VÁ THƯƠNG HIỆU habato  —  35 file
+  Tạo ngày 22/07/2026
+════════════════════════════════════════════════════════════════
+
+■ CÁCH DÙNG (3 phút)
+
+  1. SAO LƯU TRƯỚC — bắt buộc:
+        cd F:\web\habato
+        git add -A
+        git commit -m "truoc khi ap goi va thuong hieu"
+
+  2. Giải nén file zip này, copy TOÀN BỘ thư mục bên trong
+     (app, components, lib, prisma, middleware.ts, package.json,
+      tailwind.config.ts) vào F:\web\habato  →  chọn "Thay thế file".
+
+     KHÔNG copy file DOC-HUONG-DAN-TRUOC.txt này vào dự án.
+
+  3. Mở lib/shop-config.ts, sửa 5 dòng có dấu  ← SỬA :
+        slogan       khẩu hiệu của shop
+        hotline      số hotline dạng 0912.34.56.78
+        hotlineTel   cùng số nhưng liền: 0912345678
+        SEED_BRANCHES  tên + địa chỉ chi nhánh thật
+
+  4. Chạy:
+        npm run build          (phải xanh)
+        npx prisma db seed     (cập nhật mật khẩu mới)
+        npm run dev            (kiểm tra tại máy)
+
+  5. Đẩy lên:
+        git add -A
+        git commit -m "doi thuong hieu sang habato"
+        git push
+
+
+■ MẬT KHẨU MỚI  —  LƯU VÀO NƠI AN TOÀN RỒI XOÁ FILE NÀY
+
+owner@habato.vn  AEwoecd@5484
+admin@habato.vn  ZTbgscu@3486
+manager@habato.vn  VCynrwp@0611
+cashier@habato.vn  EBfdgfe@1941
+cskh@habato.vn  DUmjzwb@8774
+ketoan@habato.vn  HYtikww@1588
+kho@habato.vn  GFzacqo@8933
+
+  (Mật khẩu cũ owner123 / admin123 ... đã bị thay hết.
+   Đổi lại tuỳ ý trong prisma/seed.ts rồi chạy lại db seed.)
+
+
+■ ĐÃ SỬA NHỮNG GÌ
+
+  • 0 chỗ còn chữ "3 Tốt" / "3TOT" / "3totmobile.vn"
+  • 0 chỗ còn hotline cũ 0828.17.17.17
+    (nó nằm ở 6 file: phiếu sửa chữa, trang tra cứu công khai,
+     trang chặn spam — khách gọi vào sẽ tới shop cũ)
+  • 27 file nay đọc tên shop từ lib/shop-config.ts
+    → LẦN NHÂN BẢN SAU CHỈ SỬA 1 FILE, KHÔNG PHẢI 35 FILE
+  • prisma/seed.ts: dòng in ra màn hình nay đọc thẳng từ userSeed
+    (trước đây in cứng email cũ nên báo cáo sai)
+  • package.json: đổi tên dự án thành "habato"
+  • Thêm 3 trường mới vào SHOP: hotlineTel, careBrand, filePrefix
+
+
+■ NGHIỆM THU — đi đúng 6 nơi này
+
+  1. /login                     tên shop mới
+  2. Menu trái + menu điện thoại tên mới, nhãn "Habato Care+"
+  3. /tra-cuu-imei              trang công khai + hotline
+  4. Bán 1 đơn → In hoá đơn     giấy ghi tên + tên miền mới
+  5. /care                      kịch bản gọi nói đúng tên shop
+  6. /reports → Xuất Excel      tên file tải về
+
+════════════════════════════════════════════════════════════════

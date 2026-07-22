@@ -2,6 +2,7 @@
 
 import { formatVND, formatIMEI } from "@/lib/utils"
 import { numberToWords } from "@/lib/number-to-words"
+import { SHOP } from "@/lib/shop-config"
 
 interface ReceiptProps {
   order: {
@@ -61,10 +62,8 @@ export function Receipt80mm({
     >
       {/* ===== HEADER: THÔNG TIN SHOP ===== */}
       <div className="text-center">
-        <div className="text-base font-bold tracking-wide">DI ĐỘNG 3 TỐT</div>
-        <div className="text-[10px] italic">
-          Chất lượng · Giá · Hậu mãi
-        </div>
+        <div className="text-base font-bold tracking-wide">{SHOP.name.toUpperCase()}</div>
+        <div className="text-[10px] italic">{SHOP.slogan}</div>
         <div className="mt-1 text-[10px] font-semibold">{branch.name}</div>
         <div className="text-[10px]">{branch.address}</div>
         <div className="text-[10px]">ĐT: {branch.phone}</div>
@@ -270,7 +269,7 @@ export function Receipt80mm({
       {/* ===== FOOTER ===== */}
       <div className="text-center text-[10px]">
         <div className="font-bold">TRA CỨU BẢO HÀNH ONLINE</div>
-        <div className="font-bold">3totmobile.vn/tra-cuu-imei</div>
+        <div className="font-bold">{SHOP.domain}/tra-cuu-imei</div>
         <div className="mt-2 text-[11px] font-semibold">
           Cảm ơn quý khách — Hẹn gặp lại!
         </div>

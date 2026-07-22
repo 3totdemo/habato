@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client"
 import bcrypt from "bcryptjs"
+import { SHOP, SEED_BRANCHES } from "../lib/shop-config"
 
 const prisma = new PrismaClient()
 
@@ -22,48 +23,49 @@ function makeImei(prefix14: string): string {
 async function main() {
   console.log("🌱 Seeding database...")
 
-  // ===== 2 CHI NHÁNH =====
-  const shop1 = await prisma.branch.upsert({
-    where: { id: "shop1" },
-    update: {
-      name: "Shop 1 · 41 Quang Trung",
-      address: "41 Quang Trung",
-      phone: "0828 17 17 17",
-    },
-    create: {
-      id: "shop1",
-      name: "Shop 1 · 41 Quang Trung",
-      address: "41 Quang Trung",
-      phone: "0828 17 17 17",
-    },
-  })
+  // ═══════════════════════════════════════════════════════════════════
+  //  CHI NHÁNH — tạo theo ĐÚNG số lượng khai trong lib/shop-config.ts
+  //
+  //  Vì sao dùng vòng lặp thay vì viết cứng shop1/shop2:
+  //  shop 1 chi nhánh hay 5 chi nhánh đều chạy được, không phải sửa
+  //  file này nữa. Thêm/bớt chi nhánh = sửa SEED_BRANCHES là xong.
+  // ═══════════════════════════════════════════════════════════════════
+  const branches: { id: string; name: string }[] = []
+  for (const b of SEED_BRANCHES) {
+    const data = {
+      name: b.name,
+      address: b.address,
+      // Chi nhánh không có số riêng thì dùng hotline chung của shop
+      phone: b.phone || SHOP.hotline,
+    }
+    const branch = await prisma.branch.upsert({
+      where: { id: b.id },
+      update: data,
+      create: { id: b.id, ...data },
+    })
+    branches.push({ id: branch.id, name: branch.name })
+  }
 
-  const shop2 = await prisma.branch.upsert({
-    where: { id: "shop2" },
-    update: {
-      name: "Shop 2 · 145 Quang Trung",
-      address: "145 Quang Trung",
-      phone: "0828 17 17 17",
-    },
-    create: {
-      id: "shop2",
-      name: "Shop 2 · 145 Quang Trung",
-      address: "145 Quang Trung",
-      phone: "0828 17 17 17",
-    },
-  })
-  console.log("✓ 2 chi nhánh:", shop1.name, "|", shop2.name)
+  /** Chi nhánh chính — nơi để hàng mẫu và là chi nhánh mặc định của nhân viên */
+  const mainBranch = branches[0]
+  if (!mainBranch) {
+    throw new Error(
+      "SEED_BRANCHES đang rỗng — khai ít nhất 1 chi nhánh trong lib/shop-config.ts"
+    )
+  }
+  console.log(`✓ ${branches.length} chi nhánh:`, branches.map((b) => b.name).join(" | "))
 
-  // ===== TÀI KHOẢN (7 vai trò) =====
-  // Danh sách user mẫu: mỗi vai 1 tài khoản để test phân quyền
+  // ═══════════════════════════════════════════════════════════════════
+  //  TÀI KHOẢN — mỗi vai 1 tài khoản để test phân quyền
+  // ═══════════════════════════════════════════════════════════════════
   const userSeed = [
-    { email: "owner@habato.vn",   pass: "owner123", name: "Nguyễn Thanh Hải",   role: "OWNER" as const },
-    { email: "admin@habato.vn",   pass: "admin123", name: "Quản trị tổng",      role: "ADMIN" as const },
-    { email: "manager@habato.vn", pass: "manager123", name: "Quản lý Chi nhánh",  role: "MANAGER" as const },
-    { email: "cashier@habato.vn", pass: "cashier123", name: "Nhân viên Bán hàng", role: "SALES" as const },
-    { email: "cskh@habato.vn",    pass: "cskh123", name: "Nhân viên CSKH",     role: "CSKH" as const },
-    { email: "ketoan@habato.vn",  pass: "ketoan123", name: "Nhân viên Kế toán",  role: "ACCOUNTING" as const },
-    { email: "kho@habato.vn",     pass: "kho123", name: "Nhân viên Kho",      role: "WAREHOUSE" as const },
+    { email: "owner@habato.vn",   pass: "AEwoecd@5484", name: "Nguyễn Thanh Hải",   role: "OWNER" as const },
+    { email: "admin@habato.vn",   pass: "ZTbgscu@3486", name: "Quản trị tổng",      role: "ADMIN" as const },
+    { email: "manager@habato.vn", pass: "VCynrwp@0611", name: "Quản lý Chi nhánh",  role: "MANAGER" as const },
+    { email: "cashier@habato.vn", pass: "EBfdgfe@1941", name: "Nhân viên Bán hàng", role: "SALES" as const },
+    { email: "cskh@habato.vn",    pass: "DUmjzwb@8774", name: "Nhân viên CSKH",     role: "CSKH" as const },
+    { email: "ketoan@habato.vn",  pass: "HYtikww@1588", name: "Nhân viên Kế toán",  role: "ACCOUNTING" as const },
+    { email: "kho@habato.vn",     pass: "GFzacqo@8933", name: "Nhân viên Kho",      role: "WAREHOUSE" as const },
   ]
 
   const createdUsers: { id: string; email: string; role: string }[] = []
@@ -84,13 +86,15 @@ async function main() {
   }
   console.log(`✓ ${createdUsers.length} tài khoản (7 vai trò)`)
 
-  // ===== USER_BRANCH (phân quyền chi nhánh) =====
-  // OWNER + ADMIN: cả 2 chi nhánh. Còn lại: mặc định shop1.
+  // ═══════════════════════════════════════════════════════════════════
+  //  PHÂN QUYỀN CHI NHÁNH
+  //  OWNER + ADMIN: TẤT CẢ chi nhánh · còn lại: chi nhánh chính
+  // ═══════════════════════════════════════════════════════════════════
   for (const u of createdUsers) {
     const branchIds =
       u.role === "OWNER" || u.role === "ADMIN"
-        ? [shop1.id, shop2.id]
-        : [shop1.id]
+        ? branches.map((b) => b.id)
+        : [mainBranch.id]
     for (const bId of branchIds) {
       await prisma.userBranch.upsert({
         where: { userId_branchId: { userId: u.id, branchId: bId } },
@@ -101,7 +105,9 @@ async function main() {
   }
   console.log("✓ Phân quyền chi nhánh")
 
-  // ===== CATEGORY (8 nhóm sản phẩm) =====
+  // ═══════════════════════════════════════════════════════════════════
+  //  NHÓM SẢN PHẨM
+  // ═══════════════════════════════════════════════════════════════════
   const categoryNames = [
     "Điện thoại",
     "iPad",
@@ -123,7 +129,9 @@ async function main() {
   if (!cat) throw new Error("Không tạo được category iPhone")
   console.log("✓ 8 nhóm sản phẩm")
 
-  // ===== 2 PRODUCT MẪU =====
+  // ═══════════════════════════════════════════════════════════════════
+  //  SẢN PHẨM MẪU
+  // ═══════════════════════════════════════════════════════════════════
   const p1 = await prisma.product.upsert({
     where: { sku: "IP15-128-BLK" },
     update: {},
@@ -153,7 +161,9 @@ async function main() {
   })
   console.log("✓ 2 product:", p1.name, "|", p2.name)
 
-  // ===== 5 IMEI MẪU (Luhn hợp lệ, tự sinh) =====
+  // ═══════════════════════════════════════════════════════════════════
+  //  IMEI MẪU (Luhn hợp lệ, tự sinh) — nằm ở chi nhánh chính
+  // ═══════════════════════════════════════════════════════════════════
   const units = [
     { prefix: "35456911012345", productId: p1.id, cost: 18500000 },
     { prefix: "35456911012346", productId: p1.id, cost: 18300000 },
@@ -171,7 +181,7 @@ async function main() {
       create: {
         imei,
         productId: u.productId,
-        branchId: shop1.id,
+        branchId: mainBranch.id,
         costPrice: u.cost,
         status: "IN_STOCK",
       },
@@ -180,7 +190,9 @@ async function main() {
   }
   console.log("✓ 5 IMEI mẫu:", createdImeis.join(", "))
 
-  // ===== 1 KHÁCH MẪU =====
+  // ═══════════════════════════════════════════════════════════════════
+  //  KHÁCH MẪU
+  // ═══════════════════════════════════════════════════════════════════
   await prisma.customer.upsert({
     where: { phone: "0987654321" },
     update: {},
@@ -195,14 +207,10 @@ async function main() {
 
   console.log("🎉 Seed hoàn tất!")
   console.log("   ─────────────────────────────────────")
-  console.log("   TÀI KHOẢN TEST (email / mật khẩu / vai):")
-  console.log("   owner@3totmobile.vn   / owner123   / OWNER")
-  console.log("   admin@3totmobile.vn   / admin123   / ADMIN")
-  console.log("   manager@3totmobile.vn / manager123 / MANAGER")
-  console.log("   cashier@3totmobile.vn / cashier123 / SALES")
-  console.log("   cskh@3totmobile.vn    / cskh123    / CSKH")
-  console.log("   ketoan@3totmobile.vn  / ketoan123  / ACCOUNTING")
-  console.log("   kho@3totmobile.vn     / kho123     / WAREHOUSE")
+  console.log("   TÀI KHOẢN (email / mật khẩu / vai):")
+  userSeed.forEach((u) =>
+    console.log(`   ${u.email.padEnd(22)} / ${u.pass.padEnd(12)} / ${u.role}`)
+  )
   console.log("   ─────────────────────────────────────")
   console.log("   IMEI test đầu tiên:", createdImeis[0])
 }

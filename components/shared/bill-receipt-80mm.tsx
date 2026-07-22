@@ -1,6 +1,7 @@
 "use client"
 
 import { formatVND } from "@/lib/utils"
+import { SHOP } from "@/lib/shop-config"
 
 /**
  * ============================================================================
@@ -69,7 +70,7 @@ export function BillReceipt80mm({
       style={{ width: "80mm", fontFamily: "monospace", fontSize: "11px" }}
     >
       <div className="text-center leading-tight">
-        <div className="text-base font-bold">DI ĐỘNG 3 TỐT</div>
+        <div className="text-base font-bold">{SHOP.name.toUpperCase()}</div>
         <div className="text-[10px]">{branch?.name}</div>
         {branch?.address && <div className="text-[10px]">{branch.address}</div>}
         {branch?.phone && <div className="text-[10px]">ĐT: {branch.phone}</div>}
