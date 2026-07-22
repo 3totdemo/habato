@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /* ==========================================================
-   Habato - Design tokens
+   3 TỐT MOBILE - Design tokens
    Warm Neutral palette: cam đất + đen mực + trắng ngà
    Khác biệt hoá vs "SaaS xanh" của KiotViet/Sapo
    ========================================================== */
@@ -78,5 +78,23 @@
   .receipt-80mm {
     width: 72mm;
     font-family: monospace;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   LỀ AN TOÀN CHO ĐIỆN THOẠI TAI THỎ
+   iPhone X trở lên có thanh gạt ở đáy màn hình. Không chừa lề thì nút cuối
+   trang bị thanh đó đè lên, bấm không trúng.
+   ══════════════════════════════════════════════════════════════════════════ */
+@supports (padding: max(0px)) {
+  body {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* Bấm nút trên điện thoại không hiện khung xanh nhấp nháy của trình duyệt */
+@media (hover: none) {
+  * {
+    -webkit-tap-highlight-color: transparent;
   }
 }

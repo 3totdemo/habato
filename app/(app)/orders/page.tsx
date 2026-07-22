@@ -1,11 +1,13 @@
 import Link from "next/link"
 import { getOrdersList } from "@/actions/order"
+import { getMyBranches, getCurrentBranch } from "@/actions/branch"
 import { Card } from "@/components/ui/card"
+import { MobileList, MobileCard } from "@/components/shared/mobile-ui"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { formatVND } from "@/lib/utils"
+import { formatVND, cn } from "@/lib/utils"
 import { ExportExcelButton } from "@/components/shared/export-excel-button"
-import { Receipt, Search, Ban, CreditCard } from "lucide-react"
+import { Receipt, Search, Ban, CreditCard, ChevronLeft, ChevronRight, CalendarRange } from "lucide-react"
 
 export const dynamic = "force-dynamic"
 
@@ -15,7 +17,21 @@ const PAYMENT_LABEL: any = {
   CARD: "Thẻ",
   MIXED: "Hỗn hợp",
 }
-
+/** Lọc theo loại hoá đơn */
+const KINDS = [
+  { value: "", label: "Tất cả loại" },
+  { value: "NEW_SALE", label: "🛍️ Mua hàng mới" },
+  { value: "REPAIR", label: "🔧 Sửa chữa · Kỹ thuật" },
+  { value: "WARRANTY", label: "🛡️ Bảo hành" },
+]
+/** Bộ lọc thời gian */
+const RANGES = [
+  { value: "today", label: "Hôm nay" },
+  { value: "7d", label: "7 ngày" },
+  { value: "30d", label: "30 ngày" },
+  { value: "month", label: "Tháng này" },
+  { value: "all", label: "Tất cả" },
+]
 /** Bộ lọc trạng thái đơn */
 const FILTERS = [
   { value: "active", label: "Đang hiệu lực" },
@@ -26,12 +42,48 @@ const FILTERS = [
 export default async function OrdersPage({
   searchParams,
 }: {
-  searchParams?: { q?: string; status?: string }
+  searchParams?: {
+    q?: string
+    status?: string
+    range?: string
+    kind?: string
+    page?: string
+    branch?: string
+    from?: string
+    to?: string
+  }
 }) {
   const query = searchParams?.q?.trim() || ""
   const status = searchParams?.status || "active" // mặc định: ẩn đơn huỷ
 
-  const all = await getOrdersList({ query })
+  const range = searchParams?.range || "30d"
+  const kind = searchParams?.kind || ""
+  const page = Math.max(1, Number(searchParams?.page) || 1)
+
+  // 🆕 KHOẢNG NGÀY TUỲ CHỈNH — có from/to thì ưu tiên, bỏ qua nút preset
+  const from = searchParams?.from || ""
+  const to = searchParams?.to || ""
+  const isCustom = !!(from || to)
+
+  // 🆕 LỌC THEO CHI NHÁNH: mặc định = shop đang đứng; "all" = tất cả
+  const branches = await getMyBranches()
+  const currentBranch = await getCurrentBranch()
+  const branchParam = searchParams?.branch
+  const selectedBranchId =
+    branchParam === "all"
+      ? "all"
+      : branchParam && branches.some((b) => b.id === branchParam)
+      ? branchParam
+      : currentBranch?.id ?? "all"
+
+  const all = await getOrdersList({
+    query,
+    range,
+    from: from || undefined,
+    to: to || undefined,
+    kind: kind || undefined,
+    branchId: selectedBranchId === "all" ? undefined : selectedBranchId,
+  })
 
   // Chia nhóm
   const activeOrders = all.filter((o: any) => !o.isCancelled)
@@ -45,6 +97,24 @@ export default async function OrdersPage({
       ? all
       : activeOrders
 
+  // ===== PHÂN TRANG 15 DÒNG/TRANG =====
+  const PAGE_SIZE = 15
+  const totalPages = Math.max(1, Math.ceil(orders.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const pagedOrders = orders.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+
+  // Các mảnh URL giữ nguyên khi bấm bộ lọc khác
+  const bq = `&branch=${selectedBranchId}`
+  const kq = kind ? `&kind=${kind}` : ""
+  const qq = query ? `&q=${encodeURIComponent(query)}` : ""
+  // Mảnh NGÀY: đang tuỳ chỉnh thì mang from/to; không thì mang range preset
+  const dateQS = isCustom
+    ? `${from ? `&from=${from}` : ""}${to ? `&to=${to}` : ""}`
+    : `&range=${range}`
+
+  const pageHref = (p: number) =>
+    `/orders?status=${status}${dateQS}${kq}${qq}${bq}&page=${p}`
+
   // 💰 Doanh thu CHỈ tính đơn chưa huỷ
   const totalRevenue = activeOrders.reduce(
     (sum: number, o: any) => sum + o.total,
@@ -52,11 +122,23 @@ export default async function OrdersPage({
   )
 
   const buildHref = (s: string) =>
-    `/orders?status=${s}${query ? `&q=${encodeURIComponent(query)}` : ""}`
+    `/orders?status=${s}${dateQS}${kq}${qq}${bq}`
+
+  // Bấm 1 preset thời gian → XOÁ khoảng ngày tuỳ chỉnh
+  const rangeHref = (r: string) =>
+    `/orders?status=${status}&range=${r}${kq}${qq}${bq}`
+
+  const kindHref = (k: string) =>
+    `/orders?status=${status}${dateQS}${k ? `&kind=${k}` : ""}${qq}${bq}`
+
+  const branchHref = (b: string) =>
+    `/orders?status=${status}${dateQS}${kq}${qq}&branch=${b}`
+
+  // Xoá lọc ngày → về mặc định 30 ngày
+  const clearDateHref = `/orders?status=${status}&range=30d${kq}${qq}${bq}`
 
   return (
-    <div className="p-6">
-      {/* Header */}
+    <div className="p-4 md:p-6">
       {/* Header */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -72,7 +154,106 @@ export default async function OrdersPage({
         </div>
 
         <ExportExcelButton type="orders" />
+        {/* LỌC THEO THỜI GIAN (preset) */}
+        <div className="mb-4 flex flex-wrap gap-1.5">
+          {RANGES.map((r) => (
+            <Link
+              key={r.value}
+              href={rangeHref(r.value)}
+              className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                range === r.value && !isCustom
+                  ? "border-slate-800 bg-slate-800 text-white"
+                  : "hover:bg-secondary"
+              }`}
+            >
+              {r.label}
+            </Link>
+          ))}
+        </div>
+        {/* LỌC THEO LOẠI HOÁ ĐƠN */}
+        <div className="mb-4 flex flex-wrap gap-1.5">
+          {KINDS.map((k) => (
+            <Link
+              key={k.value}
+              href={kindHref(k.value)}
+              className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                kind === k.value
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "hover:bg-secondary"
+              }`}
+            >
+              {k.label}
+            </Link>
+          ))}
+        </div>
       </div>
+
+      {/* 🆕 KHOẢNG NGÀY TUỲ CHỈNH */}
+      <form method="GET" className="mb-4 flex flex-wrap items-end gap-2">
+        <input type="hidden" name="status" value={status} />
+        {kind && <input type="hidden" name="kind" value={kind} />}
+        <input type="hidden" name="branch" value={selectedBranchId} />
+        <div className="flex items-center gap-1 text-sm font-medium text-muted-foreground">
+          <CalendarRange className="h-4 w-4" /> Khoảng ngày:
+        </div>
+        <div>
+          <label className="block text-[11px] text-muted-foreground">Từ ngày</label>
+          <Input type="date" name="from" defaultValue={from} className="h-9 w-40" />
+        </div>
+        <div>
+          <label className="block text-[11px] text-muted-foreground">Đến ngày</label>
+          <Input type="date" name="to" defaultValue={to} className="h-9 w-40" />
+        </div>
+        <Button type="submit" variant="outline" size="sm">
+          Lọc theo ngày
+        </Button>
+        {isCustom && (
+          <Button asChild type="button" variant="ghost" size="sm">
+            <Link href={clearDateHref}>Xoá lọc ngày</Link>
+          </Button>
+        )}
+      </form>
+
+      {isCustom && (
+        <div className="mb-4 inline-flex items-center gap-2 rounded-md bg-primary/10 px-3 py-1.5 text-sm text-primary">
+          Đang xem đơn{" "}
+          {from ? `từ ${new Date(from).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}` : ""}
+          {to ? ` đến ${new Date(to).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}` : ""}
+        </div>
+      )}
+
+      {/* LỌC THEO CHI NHÁNH — tránh nhìn lẫn đơn 2 shop */}
+      {branches && branches.length > 1 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium text-muted-foreground">
+            Cửa hàng:
+          </span>
+          {branches.map((b: any) => (
+            <Link
+              key={b.id}
+              href={branchHref(b.id)}
+              className={`rounded-md border px-3 py-1.5 text-sm font-medium transition ${
+                selectedBranchId === b.id
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-gray-300 hover:bg-gray-50"
+              }`}
+            >
+              {b.name}
+            </Link>
+          ))}
+          <Link
+            href={branchHref("all")}
+            className={`rounded-md border px-3 py-1.5 text-sm font-medium transition ${
+              selectedBranchId === "all"
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-gray-300 hover:bg-gray-50"
+            }`}
+          >
+            Tất cả
+          </Link>
+        </div>
+      )}
+
       {/* Số liệu */}
       <div className="mb-6 grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card className="p-4">
@@ -134,12 +315,17 @@ export default async function OrdersPage({
       {/* Ô tìm kiếm */}
       <form method="GET" className="mb-4 flex gap-2">
         <input type="hidden" name="status" value={status} />
+        <input type="hidden" name="range" value={range} />
+        {kind && <input type="hidden" name="kind" value={kind} />}
+        <input type="hidden" name="branch" value={selectedBranchId} />
+        {from && <input type="hidden" name="from" value={from} />}
+        {to && <input type="hidden" name="to" value={to} />}
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             name="q"
             defaultValue={query}
-            placeholder="Tìm mã đơn, tên khách, SĐT..."
+            placeholder="Tìm mã đơn · tên khách · SĐT · IMEI — gõ rời từ, không dấu cũng được"
             className="pl-9"
           />
         </div>
@@ -148,8 +334,73 @@ export default async function OrdersPage({
         </Button>
       </form>
 
-      {/* Bảng đơn hàng */}
-      <Card className="overflow-hidden">
+      {/* 📱 ĐIỆN THOẠI — thẻ dọc */}
+      <MobileList
+        empty={
+          <div className="rounded-xl border p-8 text-center text-muted-foreground">
+            <Receipt className="mx-auto mb-2 h-8 w-8 opacity-40" />
+            <p className="text-sm">Chưa có đơn hàng nào</p>
+          </div>
+        }
+      >
+        {pagedOrders.map((o: any) => (
+          <MobileCard
+            key={o.id}
+            href={`/orders/${o.id}`}
+            accent={o.isCancelled ? "border-l-red-400" : "border-l-emerald-500"}
+            title={o.customerName}
+            subtitle={o.code}
+            right={
+              <span
+                className={`text-base font-bold tabular ${
+                  o.isCancelled ? "text-red-600 line-through" : "text-primary"
+                }`}
+              >
+                {formatVND(o.total)}
+              </span>
+            }
+            badges={
+              <>
+                {o.isCancelled && (
+                  <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700">
+                    ĐÃ HUỶ
+                  </span>
+                )}
+                <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium">
+                  {PAYMENT_LABEL[o.paymentMethod] || o.paymentMethod}
+                </span>
+                <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] text-muted-foreground">
+                  {o.itemCount} món
+                </span>
+              </>
+            }
+            meta={
+              <>
+                {o.staffName}
+                <span className="float-right">
+                  {new Date(o.createdAt).toLocaleString("vi-VN", {
+                    timeZone: "Asia/Ho_Chi_Minh",
+                    day: "2-digit",
+                    month: "2-digit",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </span>
+              </>
+            }
+          >
+            {o.isCancelled && o.cancelReason && (
+              <p className="rounded-md bg-red-50 px-2 py-1 text-[11px] text-red-700">
+                Lý do huỷ: {o.cancelReason}
+              </p>
+            )}
+          </MobileCard>
+        ))}
+      </MobileList>
+
+      {/* 💻 MÁY TÍNH — bảng đầy đủ */}
+      <Card className="hidden overflow-hidden md:block">
+        <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-secondary/50 text-left text-xs uppercase text-muted-foreground">
             <tr>
@@ -178,7 +429,7 @@ export default async function OrdersPage({
                 </td>
               </tr>
             ) : (
-              orders.map((o: any) => (
+              pagedOrders.map((o: any) => (
                 <tr
                   key={o.id}
                   className={`border-t transition-colors ${
@@ -214,6 +465,7 @@ export default async function OrdersPage({
                   {/* Thời gian */}
                   <td className="px-4 py-3 text-muted-foreground">
                     {new Date(o.createdAt).toLocaleString("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh", // giờ Việt Nam — máy chủ chạy UTC
                       day: "2-digit",
                       month: "2-digit",
                       year: "numeric",
@@ -265,7 +517,47 @@ export default async function OrdersPage({
             )}
           </tbody>
         </table>
+        </div>
       </Card>
+
+      {/* ===== PHÂN TRANG 15 DÒNG/TRANG ===== */}
+      {totalPages > 1 && (
+        <div className="mt-4 flex items-center justify-center gap-2">
+          <Button asChild size="sm" variant="outline" disabled={safePage <= 1}>
+            <Link href={pageHref(Math.max(1, safePage - 1))}>
+              <ChevronLeft className="h-4 w-4" /> Trước
+            </Link>
+          </Button>
+
+          {Array.from(new Set([1, safePage - 1, safePage, safePage + 1, totalPages]))
+            .filter((n) => n >= 1 && n <= totalPages)
+            .sort((a, b) => a - b)
+            .map((n, idx, arr) => (
+              <span key={n} className="flex items-center gap-2">
+                {idx > 0 && arr[idx - 1] < n - 1 && (
+                  <span className="text-xs text-muted-foreground">…</span>
+                )}
+                <Link
+                  href={pageHref(n)}
+                  className={cn(
+                    "rounded-md border px-3 py-1.5 text-xs font-medium transition",
+                    n === safePage
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "hover:bg-secondary"
+                  )}
+                >
+                  {n}
+                </Link>
+              </span>
+            ))}
+
+          <Button asChild size="sm" variant="outline" disabled={safePage >= totalPages}>
+            <Link href={pageHref(Math.min(totalPages, safePage + 1))}>
+              Sau <ChevronRight className="h-4 w-4" />
+            </Link>
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

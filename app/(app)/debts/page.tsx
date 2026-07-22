@@ -42,7 +42,7 @@ export default async function DebtsPage({
 
   if (res.error) {
     return (
-      <div className="p-6">
+      <div className="p-4 md:p-6">
         <Card className="border-destructive/30 bg-destructive/5 p-8 text-center">
           <p className="font-semibold text-destructive">{res.error}</p>
         </Card>
@@ -70,7 +70,7 @@ export default async function DebtsPage({
   )
 
   return (
-    <div className="p-6">
+    <div className="p-4 md:p-6">
       {/* ===== HEADER ===== */}
       <div className="mb-5 flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">

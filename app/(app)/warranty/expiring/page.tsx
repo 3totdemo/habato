@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic"
 /**
  * Trang máy sắp hết bảo hành (Customer Care Hub)
  * Chủ động chăm sóc khách trước khi hết BH → tăng retention
- * Điểm khác biệt #3 của Habato so với KiotViet/Sapo
+ * Điểm khác biệt #3 của 3 Tốt Mobile so với KiotViet/Sapo
  */
 
 export default async function ExpiringWarrantyPage() {
@@ -45,7 +45,7 @@ export default async function ExpiringWarrantyPage() {
     .sort((a, b) => a.daysLeft - b.daysLeft) // Gấp nhất lên đầu
 
   return (
-    <div className="p-6">
+    <div className="p-4 md:p-6">
       {/* Header */}
       <div className="mb-6 flex items-center gap-3">
         <Button asChild variant="ghost" size="icon">
@@ -85,7 +85,7 @@ export default async function ExpiringWarrantyPage() {
 
       {/* Bảng danh sách */}
       <Card className="overflow-hidden">
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto"><table className="w-full text-sm">
           <thead className="bg-secondary/50 text-left text-xs uppercase text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">IMEI</th>
@@ -135,7 +135,7 @@ export default async function ExpiringWarrantyPage() {
                       {item.order.customer?.phone || "—"}
                     </td>
                     <td className="px-4 py-3 text-muted-foreground tabular text-xs">
-                      {new Date(item.order.createdAt).toLocaleDateString("vi-VN")}
+                      {new Date(item.order.createdAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <span
@@ -158,7 +158,7 @@ export default async function ExpiringWarrantyPage() {
               })
             )}
           </tbody>
-        </table>
+        </table></div>
       </Card>
 
       {/* Gợi ý bán thêm */}

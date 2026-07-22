@@ -84,7 +84,7 @@ export default async function ProfitReportPage() {
   const totalMargin = totalRevenue > 0 ? (totalProfit / totalRevenue) * 100 : 0
 
   return (
-    <div className="p-6">
+    <div className="p-4 md:p-6">
       {/* Header */}
       <div className="mb-6 flex items-center gap-3">
         <Button asChild variant="ghost" size="icon">
@@ -163,7 +163,7 @@ export default async function ProfitReportPage() {
 
       {/* Bảng chi tiết */}
       <Card className="overflow-hidden">
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto"><table className="w-full text-sm">
           <thead className="bg-secondary/50 text-left text-xs uppercase text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">SKU</th>
@@ -239,7 +239,7 @@ export default async function ProfitReportPage() {
               })
             )}
           </tbody>
-        </table>
+        </table></div>
       </Card>
 
       {/* Chú thích màu */}

@@ -5,6 +5,11 @@ import { useRouter } from "next/navigation"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { createProduct, createSupplier } from "@/actions/product"
+import {
+  DuplicateNameWarning,
+  type DuplicateProduct,
+} from "@/components/shared/duplicate-name-warning"
+import Link from "next/link"
 import { formatVND } from "@/lib/utils"
 import {
   Smartphone,
@@ -54,6 +59,8 @@ export function NewProductForm({
   const [newSupplierPhone, setNewSupplierPhone] = useState("")
 
   const [error, setError] = useState("")
+  // 🆕 Danh sách mã hàng đã mang tên này — hiện lên để người dùng tự quyết
+  const [dups, setDups] = useState<DuplicateProduct[]>([])
   const [success, setSuccess] = useState("")
   const [pending, startTransition] = useTransition()
 
@@ -144,8 +151,13 @@ export function NewProductForm({
         return setError("Số lượng phải lớn hơn 0")
     }
 
+    submit(false)
+  }
+
+  /** Gửi lên máy chủ. force = true khi người dùng đã đọc cảnh báo trùng tên. */
+  function submit(force: boolean) {
     startTransition(async () => {
-      const result = await createProduct({
+      const result: any = await createProduct({
         name: name.trim(),
         sku: sku.trim() ? sku.trim().toUpperCase() : generateSku(),
         categoryId,
@@ -159,7 +171,17 @@ export function NewProductForm({
           ? imeisList.filter((i) => /^\d{15}$/.test(i))
           : undefined,
         qty: !hasImei ? Number(qty) : undefined,
+        force,
       })
+
+      // 🆕 Trùng tên → dừng lại, hiện danh sách mã đã có
+      if (result.duplicateWarning) {
+        setDups(result.duplicates)
+        setError("")
+        return
+      }
+      setDups([])
+
       if (result.error) {
         setError(result.error)
       } else {
@@ -308,7 +330,7 @@ export function NewProductForm({
         <p className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase text-muted-foreground">
           <DollarSign className="h-4 w-4" /> Giá
         </p>
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
             <label className="text-sm font-medium">
               Giá vốn <span className="text-destructive">*</span>
@@ -503,6 +525,18 @@ export function NewProductForm({
             : " Số lượng sẽ giảm dần khi bán."}
         </p>
       </div>
+
+      {/* 🆕 CẢNH BÁO TRÙNG TÊN */}
+      {dups.length > 0 && (
+        <DuplicateNameWarning
+          duplicates={dups}
+          pending={pending}
+          forceLabel="Vẫn tạo mã mới"
+          onCancel={() => setDups([])}
+          onForce={() => submit(true)}
+          onPick={(d) => router.push(`/products/${d.id}`)}
+        />
+      )}
 
       {/* Error + Success */}
       {error && (

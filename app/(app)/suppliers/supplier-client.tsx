@@ -1,9 +1,11 @@
 "use client"
 
 import { useState, useTransition, useMemo } from "react"
+import { AdjustDebtButton } from "./adjust-debt-button"
+import { MobileList, MobileCard } from "@/components/shared/mobile-ui"
 import { useRouter } from "next/navigation"
 import { paySupplier, upsertSupplier } from "@/actions/purchase"
-import { formatVND, formatNumber, parseVND, formatDate } from "@/lib/utils"
+import { formatVND, formatNumber, parseVND, formatDate, cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -23,10 +25,13 @@ export default function SupplierClient({
   suppliers,
   summary,
   purchases,
+  canAdjust = false,
 }: {
   suppliers: any[]
   summary: any
   purchases: any[]
+  /** 🆕 Chủ shop / Quản trị / Kế toán mới được điều chỉnh công nợ */
+  canAdjust?: boolean
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -245,9 +250,96 @@ export default function SupplierClient({
         </div>
       )}
 
-      {/* Bảng NCC */}
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-sm">
+      {/* 📱 ĐIỆN THOẠI — thẻ dọc.
+          Bảng 8 cột không đọc nổi trên màn 6 inch. Chủ shop hay xem công nợ
+          lúc đang ở ngoài, cần thấy ngay: nợ ai, bao nhiêu, có quá hạn không. */}
+      <MobileList
+        empty={
+          <div className="rounded-xl border p-8 text-center text-muted-foreground">
+            <p className="text-sm">Chưa có nhà cung cấp nào</p>
+          </div>
+        }
+      >
+        {suppliers.map((s: any) => (
+          <MobileCard
+            key={s.id}
+            accent={
+              s.overdueDebt > 0
+                ? "border-l-red-500"
+                : s.totalDebt > 0
+                ? "border-l-amber-400"
+                : "border-l-emerald-500"
+            }
+            title={s.name}
+            subtitle={s.phone ?? undefined}
+            right={
+              <>
+                <span
+                  className={cn(
+                    "text-sm font-bold tabular",
+                    s.totalDebt > 0
+                      ? "text-red-600"
+                      : s.totalDebt < 0
+                      ? "text-emerald-700"
+                      : "text-muted-foreground"
+                  )}
+                >
+                  {formatVND(s.totalDebt)}
+                </span>
+                <p className="text-[10px] text-muted-foreground">còn nợ</p>
+              </>
+            }
+            badges={
+              <>
+                <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px]">
+                  {s.purchaseCount} phiếu
+                </span>
+                {s.overdueDebt > 0 && (
+                  <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700">
+                    QUÁ HẠN {formatVND(s.overdueDebt)}
+                  </span>
+                )}
+                {s.dueSoonDebt > 0 && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                    sắp hạn {formatVND(s.dueSoonDebt)}
+                  </span>
+                )}
+                {s.totalAdjust !== 0 && s.totalAdjust != null && (
+                  <span className="rounded-full border px-2 py-0.5 text-[10px] text-muted-foreground">
+                    đã chỉnh {s.totalAdjust > 0 ? "+" : ""}
+                    {formatVND(s.totalAdjust)}
+                  </span>
+                )}
+              </>
+            }
+            meta={
+              <>
+                Đã nhập {formatVND(s.totalPurchased)} · đã trả{" "}
+                {formatVND(s.totalPaid)}
+              </>
+            }
+          >
+            <div className="flex flex-wrap gap-2">
+              {s.totalDebt > 0 && (
+                <Button size="sm" className="flex-1" onClick={() => openPay(s)}>
+                  <Wallet className="mr-1 h-3.5 w-3.5" /> Trả tiền
+                </Button>
+              )}
+              {canAdjust && (
+                <AdjustDebtButton
+                  supplierId={s.id}
+                  supplierName={s.name}
+                  currentDebt={s.totalDebt}
+                />
+              )}
+            </div>
+          </MobileCard>
+        ))}
+      </MobileList>
+
+      {/* 💻 MÁY TÍNH — bảng đầy đủ */}
+      <div className="hidden overflow-x-auto rounded-lg border md:block">
+        <div className="overflow-x-auto"><table className="w-full text-sm">
           <thead className="bg-gray-50 text-left text-gray-600">
             <tr>
               <th className="w-8 px-3 py-2"></th>
@@ -323,6 +415,16 @@ export default function SupplierClient({
                       }`}
                     >
                       {formatVND(s.totalDebt)}
+                      {/* 🆕 Cho biết số này đã qua điều chỉnh tay */}
+                      {s.totalAdjust !== 0 && s.totalAdjust != null && (
+                        <span
+                          className="ml-1 text-[10px] font-normal text-muted-foreground"
+                          title="Công nợ đã được điều chỉnh tay"
+                        >
+                          (đã chỉnh {s.totalAdjust > 0 ? "+" : ""}
+                          {formatVND(s.totalAdjust)})
+                        </span>
+                      )}
                     </td>
 
                     <td className="px-3 py-2">
@@ -340,11 +442,21 @@ export default function SupplierClient({
                     </td>
 
                     <td className="px-3 py-2 text-right">
-                      {s.totalDebt > 0 && (
-                        <Button size="sm" onClick={() => openPay(s)}>
-                          <Wallet className="mr-1 h-3 w-3" /> Trả tiền
-                        </Button>
-                      )}
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        {s.totalDebt > 0 && (
+                          <Button size="sm" onClick={() => openPay(s)}>
+                            <Wallet className="mr-1 h-3 w-3" /> Trả tiền
+                          </Button>
+                        )}
+                        {/* 🆕 Điều chỉnh công nợ khi đối chiếu lệch */}
+                        {canAdjust && (
+                          <AdjustDebtButton
+                            supplierId={s.id}
+                            supplierName={s.name}
+                            currentDebt={s.totalDebt}
+                          />
+                        )}
+                      </div>
                     </td>
                   </tr>
 
@@ -352,7 +464,7 @@ export default function SupplierClient({
                   {open && (
                     <tr key={s.id + "-d"} className="bg-gray-50">
                       <td colSpan={8} className="px-6 py-3">
-                        <table className="w-full text-xs">
+                        <div className="overflow-x-auto"><table className="w-full text-xs">
                           <thead className="text-gray-500">
                             <tr>
                               <th className="py-1 text-left">Phiếu nhập</th>
@@ -424,7 +536,7 @@ export default function SupplierClient({
                               </tr>
                             ))}
                           </tbody>
-                        </table>
+                        </table></div>
                       </td>
                     </tr>
                   )}
@@ -432,7 +544,7 @@ export default function SupplierClient({
               )
             })}
           </tbody>
-        </table>
+        </table></div>
       </div>
 
       {/* ============ MODAL TRẢ TIỀN ============ */}

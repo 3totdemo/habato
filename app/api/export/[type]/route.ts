@@ -235,7 +235,7 @@ async function buildOrders(wb: ExcelJS.Workbook) {
     { header: "SĐT", key: "phone", width: 14 },
     { header: "Sản phẩm", key: "product", width: 30 },
     { header: "Mã hàng", key: "sku", width: 16 },
-    { header: "IMEI", key: "imei", width: 18 },
+    { header: "IMEI/Serial", key: "imei", width: 20 },
     { header: "Tình trạng lúc bán", key: "condition", width: 40 },
     { header: "SL", key: "qty", width: 6 },
     { header: "Giá bán", key: "price", width: 15, style: { numFmt: MONEY } },
@@ -286,7 +286,7 @@ async function buildInventory(wb: ExcelJS.Workbook) {
 
   const ws = wb.addWorksheet("Kho - IMEI")
   ws.columns = [
-    { header: "IMEI", key: "imei", width: 18 },
+    { header: "IMEI/Serial", key: "imei", width: 20 },
     { header: "Sản phẩm", key: "product", width: 30 },
     { header: "Mã hàng", key: "sku", width: 16 },
     { header: "Tình trạng máy", key: "condition", width: 45 },
@@ -312,7 +312,7 @@ async function buildInventory(wb: ExcelJS.Workbook) {
       product: u.product?.name ?? "",
       sku: u.product?.sku ?? "",
       // Máy cũ chưa có condition → lùi về nhãn A/B/C như mọi nơi khác
-      condition: u.condition?.trim() || `Loại ${u.qualityGrade}`,
+      condition: u.condition?.trim() || "Chưa ghi tình trạng",
       status: STATUS_VI[u.status] ?? u.status,
       cost: u.costPrice,
       sale: sale || null,
@@ -346,6 +346,107 @@ async function buildInventory(wb: ExcelJS.Workbook) {
   return units.length
 }
 
+async function buildWarranties(wb: ExcelJS.Workbook) {
+  const rows = await db.warranty.findMany({
+    orderBy: { receivedAt: "desc" },
+    include: { customer: { select: { name: true, phone: true } } },
+  })
+  const ws = wb.addWorksheet("Bảo hành - Sửa chữa")
+  ws.columns = [
+    { header: "Mã phiếu", key: "code", width: 16 },
+    { header: "Loại", key: "kind", width: 12 },
+    { header: "Máy", key: "device", width: 28 },
+    { header: "Khách", key: "customer", width: 24 },
+    { header: "SĐT", key: "phone", width: 14 },
+    { header: "Lỗi / Yêu cầu", key: "issue", width: 40 },
+    { header: "Tiền thu", key: "cost", width: 14, style: { numFmt: MONEY } },
+    { header: "Giá vốn LK", key: "parts", width: 14, style: { numFmt: MONEY } },
+    { header: "Trạng thái", key: "status", width: 14 },
+    { header: "Ngày nhận", key: "receivedAt", width: 17, style: { numFmt: DATETIME } },
+    { header: "Ngày trả", key: "returnedAt", width: 17, style: { numFmt: DATETIME } },
+  ]
+  styleHeader(ws)
+  rows.forEach((w) => {
+    ws.addRow({
+      code: w.code,
+      kind: w.kind === "WARRANTY" ? "Bảo hành" : "Sửa chữa",
+      device: w.deviceName || "—",
+      customer: w.customer?.name || "—",
+      phone: w.customer?.phone || "",
+      issue: w.issue,
+      cost: w.cost,
+      parts: w.partsCost,
+      status: w.status,
+      receivedAt: w.receivedAt,
+      returnedAt: w.returnedAt || null,
+    })
+  })
+  styleBody(ws)
+  return rows.length
+}
+
+async function buildPurchases(wb: ExcelJS.Workbook) {
+  const rows = await db.purchaseOrder.findMany({
+    orderBy: { createdAt: "desc" },
+    include: {
+      supplier: { select: { name: true } },
+      branch: { select: { name: true } },
+    },
+  })
+  const ws = wb.addWorksheet("Nhập hàng")
+  ws.columns = [
+    { header: "Mã phiếu", key: "code", width: 16 },
+    { header: "Nhà cung cấp", key: "supplier", width: 26 },
+    { header: "Chi nhánh", key: "branch", width: 20 },
+    { header: "Tổng tiền", key: "total", width: 15, style: { numFmt: MONEY } },
+    { header: "Đã trả", key: "paid", width: 15, style: { numFmt: MONEY } },
+    { header: "Còn nợ", key: "debt", width: 15, style: { numFmt: MONEY } },
+    { header: "Hạn trả", key: "due", width: 13, style: { numFmt: DATE } },
+    { header: "Ngày nhập", key: "createdAt", width: 17, style: { numFmt: DATETIME } },
+    { header: "Ghi chú", key: "note", width: 30 },
+  ]
+  styleHeader(ws)
+  rows.forEach((po) => {
+    ws.addRow({
+      code: po.code,
+      supplier: po.supplier?.name || "(hàng lẻ)",
+      branch: po.branch?.name || "—",
+      total: po.totalAmount,
+      paid: po.paidAmount,
+      debt: po.totalAmount - po.paidAmount,
+      due: po.dueDate || null,
+      createdAt: po.createdAt,
+      note: po.note || "",
+    })
+  })
+  styleBody(ws)
+  return rows.length
+}
+
+async function buildSuppliers(wb: ExcelJS.Workbook) {
+  const rows = await db.supplier.findMany({ orderBy: { name: "asc" } })
+  const ws = wb.addWorksheet("Nhà cung cấp")
+  ws.columns = [
+    { header: "Tên NCC", key: "name", width: 26 },
+    { header: "SĐT", key: "phone", width: 14 },
+    { header: "Địa chỉ", key: "address", width: 34 },
+    { header: "Ghi chú", key: "note", width: 30 },
+    { header: "Đang dùng", key: "active", width: 12 },
+  ]
+  styleHeader(ws)
+  rows.forEach((s) => {
+    ws.addRow({
+      name: s.name,
+      phone: s.phone || "",
+      address: s.address || "",
+      note: s.note || "",
+      active: s.active ? "Có" : "Ngừng",
+    })
+  })
+  styleBody(ws)
+  return rows.length
+}
+
 /* ==========================================================================
  * ROUTE
  * ========================================================================== */
@@ -369,7 +470,7 @@ export async function GET(
 
   const type = params.type
   const wb = new ExcelJS.Workbook()
-  wb.creator = "Habato"
+  wb.creator = "Di Động 3 Tốt"
   wb.created = new Date()
 
   let count = 0
@@ -385,6 +486,15 @@ export async function GET(
     } else if (type === "inventory") {
       count = await buildInventory(wb)
       label = "Kho / IMEI"
+    } else if (type === "backup") {
+      const c1 = await buildCustomers(wb)
+      const c2 = await buildOrders(wb)
+      const c3 = await buildInventory(wb)
+      const c4 = await buildWarranties(wb)
+      const c5 = await buildPurchases(wb)
+      const c6 = await buildSuppliers(wb)
+      count = c1 + c2 + c3 + c4 + c5 + c6
+      label = "SAO LƯU TOÀN BỘ"
     } else {
       return NextResponse.json(
         { error: "Loại dữ liệu không hợp lệ" },
@@ -401,7 +511,7 @@ export async function GET(
 
     const buffer = await wb.xlsx.writeBuffer()
     const stamp = new Date().toISOString().slice(0, 10)
-    const fileName = `Habato_${type}_${stamp}.xlsx`
+    const fileName = `3Tot_${type}_${stamp}.xlsx`
 
     return new NextResponse(buffer as any, {
       headers: {

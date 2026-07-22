@@ -32,6 +32,11 @@ import { recalcCustomerStats } from "@/lib/crm-stats"
 
 /** Vai được xem / sửa khách hàng */
 const CUSTOMER_ROLES = ["OWNER", "ADMIN", "MANAGER", "SALES", "CSKH"]
+/** 🆕 Vai được xem TIỀN của khách (tổng chi tiêu · tổng doanh thu).
+ *  CSKH và SALES xem được DANH SÁCH để chăm sóc, nhưng KHÔNG xem tiền —
+ *  nghỉ việc mà cầm cả tệp khách kèm mức chi tiêu là mang sang shop đối thủ. */
+const MONEY_ROLES = ["OWNER", "ADMIN", "MANAGER", "ACCOUNTING"]
+
 /** Vai được gộp / xoá khách (phá dữ liệu → chặt) */
 const CUSTOMER_ADMIN_ROLES = ["OWNER", "ADMIN"]
 
@@ -300,7 +305,7 @@ export async function getCustomersList(params?: {
     const asPhone = normalizePhone(q)
     where.OR = [
       { phone: { contains: asPhone.length >= 3 ? asPhone : q } },
-      { name: { contains: q, mode: "insensitive" } },
+      { AND: q.split(/\s+/).filter(Boolean).map((w: string) => ({ name: { contains: w, mode: "insensitive" as const } })) },
     ]
   }
   if (params?.segment) where.segment = params.segment
@@ -625,7 +630,7 @@ export async function searchCustomersByPhone(query: string) {
   const list = await db.customer.findMany({
     where: digits.length >= 3
       ? { phone: { contains: normalizePhone(digits) } }
-      : { name: { contains: raw, mode: "insensitive" } },
+      : { AND: raw.split(/\s+/).filter(Boolean).map((w: string) => ({ name: { contains: w, mode: "insensitive" as const } })) },
     orderBy: [{ totalSpent: "desc" }, { lastOrderAt: "desc" }],
     take: 8,
     select: {
@@ -717,7 +722,7 @@ export async function searchCustomersByPhone(query: string) {
  * ========================================================================== */
 
 /** Số khách mỗi trang */
-const CUSTOMERS_PAGE_SIZE = 50
+const CUSTOMERS_PAGE_SIZE = 15
 
 /* ==========================================================================
  * 10. THỐNG KÊ TOÀN BỘ KHÁCH — đếm trên DATABASE, không đếm trên trang
@@ -728,9 +733,14 @@ export async function getCustomerStats() {
   const role = (session.user as any).role as string
   if (!CUSTOMER_ROLES.includes(role)) return null
 
+  const canSeeMoney = MONEY_ROLES.includes(role)
+
   const [total, agg, segRows, goodProfiles] = await Promise.all([
     db.customer.count(),
-    db.customer.aggregate({ _sum: { totalSpent: true } }),
+    // 🔒 Không được xem tiền → KHÔNG truy vấn luôn, khỏi lọt ra ngoài
+    canSeeMoney
+      ? db.customer.aggregate({ _sum: { totalSpent: true } })
+      : Promise.resolve({ _sum: { totalSpent: 0 } } ),
     db.customer.groupBy({
       by: ["segment"],
       _count: { _all: true },
@@ -743,7 +753,8 @@ export async function getCustomerStats() {
 
   return {
     total,
-    totalRevenue: agg._sum.totalSpent ?? 0,
+    canSeeMoney,
+    totalRevenue: canSeeMoney ? agg._sum.totalSpent ?? 0 : 0,
     bySegment,
     vipCount: bySegment.VIP ?? 0,
     atRiskCount: bySegment.AT_RISK ?? 0,
@@ -761,6 +772,10 @@ export async function getCustomersPage(params?: {
   segment?: string
   incompleteOnly?: boolean
   page?: number
+  from?: string
+  to?: string
+  /** recent (mua gần nhất) | spent (chi nhiều nhất) | new (khách mới) */
+  sort?: string
 }) {
   const session = await auth()
   if (!session?.user) {
@@ -778,11 +793,17 @@ export async function getCustomersPage(params?: {
     const asPhone = normalizePhone(q)
     where.OR = [
       { phone: { contains: asPhone.length >= 3 ? asPhone : q } },
-      { name: { contains: q, mode: "insensitive" } },
+      { AND: q.split(/\s+/).filter(Boolean).map((w: string) => ({ name: { contains: w, mode: "insensitive" as const } })) },
     ]
   }
   if (params?.segment) where.segment = params.segment
   if (params?.incompleteOnly) where.profileScore = { lt: 75 }
+  if (params?.from || params?.to) {
+    where.createdAt = {
+      ...(params.from ? { gte: new Date(params.from + "T00:00:00") } : {}),
+      ...(params.to ? { lte: new Date(params.to + "T23:59:59") } : {}),
+    }
+  }
 
   const page = Math.max(1, params?.page ?? 1)
   const skip = (page - 1) * CUSTOMERS_PAGE_SIZE
@@ -792,7 +813,15 @@ export async function getCustomersPage(params?: {
     db.customer.count({ where }),
     db.customer.findMany({
       where,
-      orderBy: [{ totalSpent: "desc" }, { lastOrderAt: "desc" }],
+      // Mặc định: MUA GẦN NHẤT lên đầu.
+      // Sắp theo tổng chi tiêu thì khách VIP mua từ 2019 vẫn nằm trên cùng —
+      // trong khi người vừa mua hôm qua bị đẩy xuống trang 400.
+      orderBy:
+        params?.sort === "spent"
+          ? [{ totalSpent: "desc" as const }, { lastOrderAt: "desc" as const }]
+          : params?.sort === "new"
+          ? [{ createdAt: "desc" as const }]
+          : [{ lastOrderAt: { sort: "desc" as const, nulls: "last" as const } }],
       skip,
       take: CUSTOMERS_PAGE_SIZE,
       select: {
@@ -807,6 +836,7 @@ export async function getCustomersPage(params?: {
         orderCount: true,
         lastOrderAt: true,
         profileScore: true,
+        points: true, // 🆕 điểm thưởng — hiện thẳng ở danh sách
         createdAt: true,
       },
     }),
@@ -825,5 +855,136 @@ export async function getCustomersPage(params?: {
     total,
     page,
     totalPages: Math.max(1, Math.ceil(total / CUSTOMERS_PAGE_SIZE)),
+  }
+}
+/* ==========================================================================
+ * ⬇️⬇️⬇️  DÁN TOÀN BỘ ĐOẠN NÀY VÀO CUỐI FILE actions/customer.ts  ⬇️⬇️⬇️
+ *
+ * 2 hàm cho Đợt 3:
+ *   • checkPhoneExists()      → L4: SĐT đã có thì KHÔNG cho tạo mới
+ *   • fillCustomerProfile()   → G2: bổ sung hồ sơ còn thiếu, ngay tại quầy
+ * ========================================================================== */
+
+/* ==========================================================================
+ * 14. KIỂM TRA SĐT ĐÃ CÓ CHƯA — gọi ngay lúc nhân viên đang gõ
+ *
+ *     VÌ SAO CẦN:
+ *       createCustomer() gọi upsertCustomer() → SĐT trùng thì nó GỘP vào
+ *       khách cũ. Không tạo bản sao — tốt.
+ *       NHƯNG nhân viên KHÔNG BIẾT điều đó. Họ gõ tên mới, bấm Tạo, thấy
+ *       "thành công" → tưởng đã tạo khách mới.
+ *       Thực ra họ vừa GỘP vào một khách đã tồn tại. Không ai báo gì.
+ *
+ *     Giờ: gõ đủ 10 số → hiện ngay "SĐT này là của [Tên], đã mua N đơn".
+ *     Nhân viên thấy trước khi bấm.
+ * ========================================================================== */
+export async function checkPhoneExists(rawPhone: string) {
+  const session = await auth()
+  if (!session?.user) return null
+
+  const phone = normalizePhone(rawPhone)
+  if (!/^0\d{9}$/.test(phone)) return null
+
+  const c = await db.customer.findUnique({
+    where: { phone },
+    select: {
+      id: true,
+      name: true,
+      phone: true,
+      segment: true,
+      orderCount: true,
+      totalSpent: true,
+      lastOrderAt: true,
+      totalDebt: true,
+      profileScore: true,
+    },
+  })
+  if (!c) return { exists: false as const }
+
+  return { exists: true as const, customer: c }
+}
+
+/* ==========================================================================
+ * 15. BỔ SUNG HỒ SƠ KHÁCH — dùng ngay tại quầy, lúc khách còn đứng đó
+ *
+ *     Anh viết trên giấy: "Nếu < 80% hồ sơ thì yêu cầu nhân viên bắt buộc
+ *     bổ sung".
+ *
+ *     Nhưng KHÔNG khoá cứng màn bán hàng. Khoá cứng thì:
+ *       khách đứng chờ · nhân viên không bán được · khách bỏ đi.
+ *     Nhân viên sẽ tìm cách lách — gõ "Nguyễn Văn A", sinh nhật 01/01/1990.
+ *     Data rác còn tệ hơn data trống, vì ta TIN nó.
+ *
+ *     Thay vào đó: bắt nhân viên PHẢI CHỌN —
+ *       hoặc điền thật, hoặc bấm "khách không cho".
+ *     Cả hai đều là hành vi đúng. Chỉ có im lặng bỏ qua là không được.
+ * ========================================================================== */
+export async function fillCustomerProfile(data: {
+  customerId: string
+  name?: string
+  birthday?: string | null
+  birthdayRefused?: boolean
+  address?: string
+  facebook?: string
+  email?: string
+}) {
+  const session = await auth()
+  if (!session?.user) return { error: "Chưa đăng nhập" }
+  const role = (session.user as any).role as string
+  if (!CUSTOMER_ROLES.includes(role)) {
+    return { error: "Bạn không có quyền sửa hồ sơ khách" }
+  }
+
+  try {
+    const c = await db.customer.findUnique({ where: { id: data.customerId } })
+    if (!c) return { error: "Không tìm thấy khách" }
+
+    // Chỉ ĐIỀN VÀO CHỖ TRỐNG. Không đè lên dữ liệu đã có.
+    // Nhân viên gõ vội ở quầy — không cho họ ghi đè tên khách VIP đã đúng.
+    const merged = {
+      name: c.name?.trim() || data.name?.trim() || null,
+      birthday: c.birthday ?? (data.birthday ? new Date(data.birthday) : null),
+      birthdayRefused: c.birthday
+        ? false
+        : data.birthdayRefused ?? c.birthdayRefused,
+      address: c.address?.trim() || data.address?.trim() || null,
+      facebook: c.facebook?.trim() || data.facebook?.trim() || null,
+      email: c.email?.trim() || data.email?.trim() || null,
+    }
+
+    const profileScore = calcProfileScore({
+      phone: c.phone,
+      name: merged.name,
+      birthday: merged.birthday,
+      birthdayRefused: merged.birthdayRefused,
+      address: merged.address,
+      facebook: merged.facebook,
+      email: merged.email,
+    })
+
+    await db.customer.update({
+      where: { id: c.id },
+      data: { ...merged, profileScore },
+    })
+
+    revalidatePath("/customers")
+    revalidatePath(`/customers/${c.id}`)
+    revalidatePath("/pos")
+
+    return {
+      success: true,
+      profileScore,
+      missing: missingFields({
+        phone: c.phone,
+        name: merged.name,
+        birthday: merged.birthday,
+        birthdayRefused: merged.birthdayRefused,
+        address: merged.address,
+        facebook: merged.facebook,
+        email: merged.email,
+      }),
+    }
+  } catch (e: any) {
+    return { error: e.message }
   }
 }

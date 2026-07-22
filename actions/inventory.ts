@@ -27,11 +27,6 @@ async function requireStockRole() {
   return { session, role }
 }
 
-/** Hiển thị tình trạng máy: ưu tiên chữ tự do, chưa có thì fallback A/B/C cũ */
-function displayCondition(condition: string | null, grade: string) {
-  return condition?.trim() || `Loại ${grade}`
-}
-
 /* ==========================================================================
  * 1. ĐỌC TỒN KHO
  * ========================================================================== */
@@ -69,8 +64,7 @@ export async function getInventoryByBranch(branchId?: string) {
         select: {
           id: true,
           imei: true,
-          costPrice: true,
-          qualityGrade: true, // giữ cho code cũ
+          costPrice: true,        
           condition: true, // 🆕 tình trạng chữ tự do
           note: true, // 🆕 ghi chú riêng máy
           branchId: true,
@@ -135,7 +129,7 @@ export async function getInventoryByBranch(branchId?: string) {
         // 🆕 mỗi máy kèm nhãn tình trạng đã tính sẵn -> client chỉ việc hiển thị
         units: p.units.map((u) => ({
           ...u,
-          conditionLabel: displayCondition(u.condition, u.qualityGrade),
+         conditionLabel: u.condition?.trim() || "Chưa ghi tình trạng",
         })),
         branchStocks: p.branchStocks,
       }
@@ -190,13 +184,12 @@ export async function getSlowMovingUnits(days: number = 90, branchId?: string) {
       productName: u.product.name,
       sku: u.product.sku,
       salePrice: u.product.salePrice,
-      costPrice: u.costPrice,
-      qualityGrade: u.qualityGrade,
-      condition: u.condition, // 🆕
-      note: u.note, // 🆕
-      conditionLabel: displayCondition(u.condition, u.qualityGrade), // 🆕
-      branchName: u.branch.name,
-      branchId: u.branchId,
+        costPrice: u.costPrice,
+        condition: u.condition,
+        note: u.note,
+        conditionLabel: u.condition?.trim() || "Chưa ghi tình trạng",
+        branchName: u.branch.name,
+        branchId: u.branchId,
       createdAt: u.createdAt,
       daysInStock,
     }
@@ -207,6 +200,11 @@ export async function getSlowMovingUnits(days: number = 90, branchId?: string) {
  * Danh sách chi nhánh
  */
 export async function getBranches() {
+  // 🔒 VÁ 21/07 — hàm export trong file 'use server' gọi được thẳng từ
+  //    trình duyệt. Không chặn là lộ danh sách chi nhánh.
+  const _s = await auth()
+  if (!_s?.user) return [] as any
+
   return await db.branch.findMany({
     orderBy: { name: "asc" },
     select: { id: true, name: true, address: true },
@@ -610,13 +608,13 @@ export async function findByIMEIs(imeis: string[], fromBranchId: string) {
   const cleanImeis = Array.from(
     new Set(
       imeis
-        .map((i: string) => i.trim().replace(/\D/g, ""))
-        .filter((i: string) => i.length === 15)
+        .map((i: string) => i.trim().toUpperCase().replace(/[^A-Z0-9]/g, ""))
+        .filter((i: string) => i.length >= 6)
     )
   )
 
   if (cleanImeis.length === 0) {
-    return { error: "Không có IMEI hợp lệ (cần đúng 15 chữ số)" }
+    return { error: "Không có IMEI/Serial hợp lệ" }
   }
 
   const units = await db.productUnit.findMany({
@@ -651,10 +649,9 @@ export async function findByIMEIs(imeis: string[], fromBranchId: string) {
       productId: u.productId,
       productName: u.product.name,
       sku: u.product.sku,
-      costPrice: u.costPrice,
-      qualityGrade: u.qualityGrade,
+      costPrice: u.costPrice,    
       condition: u.condition, // 🆕
-      conditionLabel: displayCondition(u.condition, u.qualityGrade), // 🆕
+      conditionLabel: u.condition?.trim() || "Chưa ghi tình trạng",
     })),
     notFound,
     wrongBranch: wrongBranch.map((u) => ({
@@ -665,5 +662,213 @@ export async function findByIMEIs(imeis: string[], fromBranchId: string) {
       imei: u.imei,
       status: u.status,
     })),
+  }
+}
+
+/** 🆕 Phụ kiện (không IMEI) còn tồn tại 1 chi nhánh — cho Ô CHỌN khi chuyển kho.
+ *  Dùng CÙNG cách getInventoryByBranch (đã chứng minh ra hàng), không dùng bộ lọc
+ *  branchStocks.some ở tầng WHERE để tránh sai sót. */
+export async function getTransferableAccessories(branchId: string) {
+  const session = await auth()
+  if (!session?.user || !branchId) return []
+  if (!(await canAccessBranch(branchId))) return []
+
+  const products = await db.product.findMany({
+    where: { active: true, hasImei: false },
+    select: {
+      id: true,
+      name: true,
+      sku: true,
+      branchStocks: { where: { branchId }, select: { qty: true } },
+    },
+    orderBy: { name: "asc" },
+  })
+
+  return products
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      sku: p.sku,
+      qty: p.branchStocks[0]?.qty ?? 0,
+    }))
+    .filter((p) => p.qty > 0)
+}
+
+/** 🆕 TẤT CẢ phụ kiện còn tồn ở BẤT KỲ chi nhánh nào (theo quyền) — kèm tồn từng CN.
+ *  Dùng để chọn khi CHUYỂN KHO: chọn phụ kiện xong tự biết đang ở kho nào. */
+export async function getAccessoriesForTransfer() {
+  const session = await auth()
+  if (!session?.user) return { branches: [], accessories: [] }
+
+  const scoped = await getScopedBranchIds() // null = OWNER/ADMIN (mọi CN)
+  const branchWhere: any = scoped !== null ? { branchId: { in: scoped } } : {}
+
+  const branches = await db.branch.findMany({
+    where: scoped !== null ? { id: { in: scoped } } : {},
+    orderBy: { name: "asc" },
+    select: { id: true, name: true },
+  })
+
+  // Lấy MỌI phụ kiện (không IMEI) + tồn từng CN — giống cách getInventoryByBranch chạy
+  const products = await db.product.findMany({
+    where: { active: true, hasImei: false },
+    select: {
+      id: true,
+      name: true,
+      sku: true,
+      branchStocks: {
+        where: branchWhere,
+        select: { branchId: true, qty: true },
+      },
+    },
+    orderBy: { name: "asc" },
+  })
+
+  const accessories = products
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      sku: p.sku,
+      // chỉ giữ CN còn tồn > 0
+      stock: p.branchStocks
+        .filter((b) => b.qty > 0)
+        .map((b) => ({ branchId: b.branchId, qty: b.qty })),
+    }))
+    .filter((p) => p.stock.length > 0)
+
+  return { branches, accessories }
+}
+
+/** 🆕 Máy IN_STOCK ở 1 chi nhánh — cho Ô GỢI Ý khi chuyển máy (gõ tên/IMEI/serial). */
+export async function getTransferableUnits(branchId: string) {
+  const session = await auth()
+  if (!session?.user || !branchId) return []
+  if (!(await canAccessBranch(branchId))) return []
+  const units = await db.productUnit.findMany({
+    where: { branchId, status: "IN_STOCK" },
+    select: {
+      id: true,
+      imei: true,
+      product: { select: { name: true, sku: true } },
+    },
+    orderBy: { createdAt: "asc" },
+    take: 1000,
+  })
+  return units.map((u) => ({
+    id: u.id,
+    imei: u.imei,
+    productName: u.product.name,
+    sku: u.product.sku,
+  }))
+}
+
+/** 🆕 LẤY CHUNG: máy IMEI (IN_STOCK) + phụ kiện (còn tồn) ở 1 chi nhánh —
+ *  cho luồng CHUYỂN KHO GỘP (1 ô tìm cả máy lẫn phụ kiện). */
+export async function getBranchTransferables(branchId: string) {
+  const session = await auth()
+  if (!session?.user || !branchId) return { units: [], accessories: [] }
+  if (!(await canAccessBranch(branchId)))
+    return { units: [], accessories: [] }
+
+  const rawUnits = await db.productUnit.findMany({
+    where: { branchId, status: "IN_STOCK" },
+    select: {
+      id: true,
+      imei: true,
+      product: { select: { name: true, sku: true } },
+    },
+    orderBy: { createdAt: "asc" },
+    take: 3000,
+  })
+
+  const rawAccs = await db.product.findMany({
+    where: { active: true, hasImei: false },
+    select: {
+      id: true,
+      name: true,
+      sku: true,
+      branchStocks: { where: { branchId }, select: { qty: true } },
+    },
+    orderBy: { name: "asc" },
+  })
+
+  return {
+    units: rawUnits.map((u) => ({
+      id: u.id,
+      imei: u.imei,
+      name: u.product.name,
+      sku: u.product.sku,
+    })),
+    accessories: rawAccs
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        sku: p.sku,
+        qty: p.branchStocks[0]?.qty ?? 0,
+      }))
+      .filter((p) => p.qty > 0),
+  }
+}
+
+/** 🆕 LỊCH SỬ CHUYỂN KHO — đọc AuditLog (action TRANSFER_STOCK).
+ *  Có sẵn: ai chuyển (userName) · nội dung (detail: N máy/phụ kiện, from → to) · khi nào. */
+export async function getTransferHistory(params?: {
+  from?: string
+  to?: string
+  page?: number
+}) {
+  const session = await auth()
+  if (!session?.user) return { rows: [], total: 0, page: 1, pageSize: 30 }
+
+  const scoped = await getScopedBranchIds()
+  if (scoped !== null && scoped.length === 0)
+    return { rows: [], total: 0, page: 1, pageSize: 30 }
+
+  const page = Math.max(1, params?.page || 1)
+  const pageSize = 30
+
+  const where: any = { action: "TRANSFER_STOCK" }
+  if (scoped !== null) where.branchId = { in: scoped }
+  if (params?.from || params?.to) {
+    where.createdAt = {
+      ...(params.from ? { gte: new Date(params.from + "T00:00:00") } : {}),
+      ...(params.to ? { lte: new Date(params.to + "T23:59:59") } : {}),
+    }
+  }
+
+  const [total, logs, branches] = await Promise.all([
+    db.auditLog.count({ where }),
+    db.auditLog.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      select: {
+        id: true,
+        userName: true,
+        userRole: true,
+        detail: true,
+        createdAt: true,
+        branchId: true,
+      },
+    }),
+    db.branch.findMany({ select: { id: true, name: true } }),
+  ])
+
+  const bName = (id: string | null) =>
+    branches.find((b) => b.id === id)?.name || "—"
+
+  return {
+    rows: logs.map((l) => ({
+      id: l.id,
+      staff: l.userName,
+      role: l.userRole,
+      detail: l.detail || "",
+      toBranch: bName(l.branchId),
+      createdAt: l.createdAt,
+    })),
+    total,
+    page,
+    pageSize,
   }
 }

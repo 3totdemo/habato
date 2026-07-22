@@ -17,6 +17,7 @@ import {
   Store,
   UserCog,
   Package,
+  Wrench,
   Ban,
   Undo2,
 } from "lucide-react"
@@ -29,7 +30,11 @@ const PAYMENT_LABEL: any = {
   CARD: "Thẻ",
   MIXED: "Hỗn hợp",
 }
+import { WARRANTY_STATUSES } from "@/lib/warranty-status"
 
+const WARRANTY_STATUS_LABEL: any = Object.fromEntries(
+  WARRANTY_STATUSES.map((s) => [s.key, s.label])
+)
 const CANCEL_ROLES = ["OWNER", "ADMIN"]
 const CANCEL_DAYS_LIMIT = 7
 
@@ -125,7 +130,7 @@ export default async function OrderDetailPage({
           <div className="mt-2 space-y-1 text-sm text-red-900">
             <p>
               <b>Thời điểm:</b>{" "}
-              {new Date(order.cancelledAt!).toLocaleString("vi-VN")}
+              {new Date(order.cancelledAt!).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
             </p>
             <p>
               <b>Lý do:</b> {order.cancelReason || "—"}
@@ -199,7 +204,7 @@ export default async function OrderDetailPage({
           <div className="space-y-1 text-sm">
             <p className="flex items-center gap-2 text-muted-foreground">
               <Calendar className="h-3 w-3" />
-              {new Date(order.createdAt).toLocaleString("vi-VN")}
+              {new Date(order.createdAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
             </p>
             <p className="flex items-center gap-2 text-muted-foreground">
               <Store className="h-3 w-3" />
@@ -217,7 +222,31 @@ export default async function OrderDetailPage({
           </div>
         </Card>
       </div>
-
+{/* 🆕 PHIẾU BẢO HÀNH LIÊN QUAN */}
+      {(order as any).warranties?.length > 0 && (
+        <Card className="mb-6 p-4">
+          <p className="mb-3 flex items-center gap-1 text-xs font-semibold uppercase text-muted-foreground">
+            <Wrench className="h-3 w-3" /> Phiếu bảo hành từ đơn này
+          </p>
+          <div className="space-y-2">
+            {(order as any).warranties.map((w: any) => (
+              <Link
+                key={w.id}
+                href={`/warranty/${w.id}`}
+                className="flex items-center justify-between gap-2 rounded-md border p-3 text-sm transition hover:bg-secondary/40"
+              >
+                <div>
+                  <span className="font-mono font-medium">{w.code}</span>
+                  <span className="ml-2 text-muted-foreground">{w.issue}</span>
+                </div>
+                <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs font-medium">
+                  {WARRANTY_STATUS_LABEL[w.status] ?? w.status}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </Card>
+      )}
       {/* Danh sách sản phẩm */}
       <Card className="overflow-hidden mb-6">
         <div className="border-b bg-secondary/30 px-4 py-3">
@@ -225,11 +254,12 @@ export default async function OrderDetailPage({
             <Package className="h-4 w-4" /> Sản phẩm ({order.items.length})
           </p>
         </div>
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto"><table className="w-full text-sm">
           <thead className="bg-secondary/20 text-left text-xs uppercase text-muted-foreground">
             <tr>
               <th className="px-4 py-2 font-medium">Sản phẩm</th>
               <th className="px-4 py-2 font-medium">IMEI</th>
+              <th className="px-4 py-2 font-medium">Bảo hành</th>
               <th className="px-4 py-2 font-medium text-center">SL</th>
               <th className="px-4 py-2 font-medium text-right">Đơn giá</th>
               <th className="px-4 py-2 font-medium text-right">Thành tiền</th>
@@ -247,6 +277,34 @@ export default async function OrderDetailPage({
                 <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
                   {item.unit?.imei ? formatIMEI(item.unit.imei) : "—"}
                 </td>
+
+                {/* 🆕 BẢO HÀNH — warrantyEnd đã có sẵn trong DB, chỉ là chưa ai hiện ra.
+                    Khách cãi nhau chuyện bảo hành thì đây là bằng chứng. */}
+                <td className="px-4 py-3 text-xs">
+                  {item.warrantyEnd ? (
+                    (() => {
+                      const end = new Date(item.warrantyEnd)
+                      const daysLeft = Math.ceil(
+                        (end.getTime() - Date.now()) / 86_400_000
+                      )
+                      const inW = daysLeft > 0
+                      return (
+                        <>
+                          <p className={inW ? "font-semibold text-emerald-700" : "text-red-600"}>
+                            {inW ? `Còn ${daysLeft} ngày` : "HẾT BẢO HÀNH"}
+                          </p>
+                          <p className="text-muted-foreground">
+                            {item.warrantyMonths} tháng · đến{" "}
+                            {end.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
+                          </p>
+                        </>
+                      )
+                    })()
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </td>
+
                 <td className="px-4 py-3 text-center tabular">{item.qty}</td>
                 <td className="px-4 py-3 text-right tabular">
                   {formatVND(item.price)}
@@ -257,7 +315,7 @@ export default async function OrderDetailPage({
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </Card>
 
       {/* Tổng kết */}

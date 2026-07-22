@@ -36,8 +36,8 @@ const HOTLINE_DISPLAY = "0828.17.17.17";
 const HOTLINE_TEL = "0828171717";
 
 export const metadata: Metadata = {
-  title: "Kết quả tra cứu bảo hành | Habato",
-  description: "Kết quả kiểm tra bảo hành máy theo số IMEI tại Habato.",
+  title: "Kết quả tra cứu bảo hành | Di Động 3 Tốt",
+  description: "Kết quả kiểm tra bảo hành máy theo số IMEI tại Di Động 3 Tốt.",
   robots: { index: false }, // trang kết quả — không cần Google lập chỉ mục
 };
 
@@ -45,6 +45,7 @@ export const metadata: Metadata = {
 function fmtDate(d: Date | null) {
   if (!d) return "—";
   return d.toLocaleDateString("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh", // giờ Việt Nam — máy chủ chạy UTC
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -64,13 +65,18 @@ type Lookup =
     };
 
 async function lookup(rawImei: string): Promise<Lookup> {
-  const imei = rawImei.trim().replace(/\D/g, "");
+  const raw = rawImei.trim();
+  const digits = raw.replace(/\D/g, "");
+  const serial = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  // IMEI = 15 số hợp lệ; Serial = chữ+số >= 6
+  const isImei = digits.length === 15 && isValidIMEI(digits);
+  const imei = isImei ? digits : serial.length >= 6 ? serial : "";
 
-  if (!isValidIMEI(imei)) {
+  if (!imei) {
     return {
       ok: false,
       message:
-        "Số IMEI không hợp lệ. IMEI phải đủ 15 chữ số — bấm *#06# trên máy để xem lại.",
+        "Mã không hợp lệ. Nhập IMEI 15 số (bấm *#06#) hoặc số Serial trên máy/hộp.",
     };
   }
 
@@ -96,7 +102,7 @@ async function lookup(rawImei: string): Promise<Lookup> {
     return {
       ok: false,
       message:
-        "Không tìm thấy máy này. Có thể IMEI nhập chưa đúng, hoặc máy không được mua tại Habato.",
+        "Không tìm thấy máy này. Có thể IMEI nhập chưa đúng, hoặc máy không được mua tại Di Động 3 Tốt.",
     };
   }
 
@@ -215,7 +221,7 @@ export default async function IMEIResultPage({
                       : "Đã hết hạn bảo hành"}
                   </p>
                   <p className="mt-0.5 text-xs opacity-90">
-                    Máy được mua tại Habato          
+                    Máy được mua tại Di Động 3 Tốt
                   </p>
                 </div>
               </div>
@@ -312,7 +318,7 @@ export default async function IMEIResultPage({
                 >
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      Chắc chắn đã mua tại Habato?
+                      Chắc chắn đã mua tại Di Động 3 Tốt?
                     </p>
                     <p className="mt-0.5 text-xl font-bold tracking-wide">
                       {HOTLINE_DISPLAY}
@@ -344,7 +350,7 @@ export default async function IMEIResultPage({
             Hotline {HOTLINE_DISPLAY}
           </a>
           <p>
-            © {new Date().getFullYear()} Habato. Chất lượng tốt nhất · Giá
+            © {new Date().getFullYear()} Di Động 3 Tốt. Chất lượng tốt nhất · Giá
             thành tốt nhất · Hậu mãi tốt nhất.
           </p>
         </div>

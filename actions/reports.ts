@@ -1,6 +1,7 @@
 "use server"
 
 import { db } from "@/lib/db"
+import { endOfDayVN, addDaysVN, startOfDayVN } from "@/lib/date-range"
 import { auth } from "@/auth"
 import { getScopedBranchIds } from "@/actions/branch"
 
@@ -29,6 +30,65 @@ async function getBranchFilter(branchId?: string) {
     : {}
 
   return filter
+}
+
+/**
+ * 💰 LÃI SỬA CHỮA trong kỳ — NGUỒN DUY NHẤT (dùng chung mọi nơi).
+ *    Tính trên phiếu Care+ đã TRẢ MÁY (returnedAt trong khoảng from–to).
+ *    revenue = Σ cost ; parts = Σ partsCost ; profit = revenue − parts.
+ */
+export async function getRepairSummary(
+  from: Date,
+  to: Date,
+  branchId?: string
+) {
+  const EMPTY = { revenue: 0, parts: 0, profit: 0, count: 0 }
+
+  const session = await auth()
+  if (!session?.user) return EMPTY
+
+  const scoped = await getScopedBranchIds()
+  if (scoped !== null && scoped.length === 0) return EMPTY
+  if (branchId && scoped !== null && !scoped.includes(branchId)) return EMPTY
+
+  const branchIds: string[] | null = branchId ? [branchId] : scoped
+  const whereBranch =
+    branchIds !== null
+      ? {
+          OR: [
+            { unit: { branchId: { in: branchIds } } },
+            { branchId: { in: branchIds } },
+          ],
+        }
+      : {}
+
+  const rows = await db.warranty.findMany({
+    where: { returnedAt: { gte: from, lte: to }, ...whereBranch },
+    select: { cost: true, partsCost: true },
+  })
+
+  const revenue = rows.reduce((s, r) => s + (r.cost ?? 0), 0)
+  const parts = rows.reduce((s, r) => s + (r.partsCost ?? 0), 0)
+  return { revenue, parts, profit: revenue - parts, count: rows.length }
+}
+
+/**
+ * 💰 LỢI NHUẬN GỘP = lãi bán máy + lãi sửa. Dùng ở MỌI KPI/Excel/dashboard.
+ */
+export async function getProfitSummary(
+  from: Date,
+  to: Date,
+  branchId?: string
+) {
+  const sales = await getSalesReport(from, to, branchId)
+  const repair = await getRepairSummary(from, to, branchId)
+  return {
+    sales,
+    repair,
+    salesProfit: sales.grossProfit,
+    repairProfit: repair.profit,
+    totalProfit: sales.grossProfit + repair.profit,
+  }
 }
 
 /**
@@ -282,11 +342,10 @@ export async function getSalesDetail(from: Date, to: Date, branchId?: string) {
  * Dùng cho line chart dashboard
  */
 export async function getDailyRevenue(days = 30, branchId?: string) {
-  const end = new Date()
-  end.setHours(23, 59, 59, 999)
-  const start = new Date(end)
-  start.setDate(start.getDate() - (days - 1))
-  start.setHours(0, 0, 0, 0)
+  // 🔴 SỬA 21/07 — cắt theo NGÀY VIỆT NAM, không phải giờ máy chủ UTC.
+  //    Sai mốc thì biểu đồ doanh thu 30 ngày bị dồn nhầm cột.
+  const end = endOfDayVN()
+  const start = addDaysVN(end, -(days - 1))
 
   // Khởi tạo khung 30 ngày (mặc định 0) — luôn trả đủ ngày để chart không vỡ
   const dayMap = new Map()
@@ -441,6 +500,7 @@ export async function getCashFlow(from: Date, to: Date, branchId?: string) {
     cashIn: 0,
     paidAtCounter: 0,
     debtCollected: 0,
+    repairCollected: 0,
     refunded: 0,
     creditGiven: 0,
     financePending: 0,
@@ -498,19 +558,284 @@ export async function getCashFlow(from: Date, to: Date, branchId?: string) {
   })
   const refunded = returns.reduce((s, r) => s + r.total, 0)
 
-  const netRevenue = revenue - refunded
-  const cashIn = paidAtCounter + debtCollected - refunded
+  // ===== 4. TIỀN SỬA CHỮA — dùng hàm chung getRepairSummary =====
+  //    ⚠️ ĐỪNG vừa lên phiếu sửa vừa lên hoá đơn POS cho CÙNG ca → đếm 2 lần.
+  const { revenue: repairCollected } = await getRepairSummary(from, to, branchId)
+
+  const netRevenue = revenue - refunded + repairCollected
+  const cashIn = paidAtCounter + debtCollected + repairCollected - refunded
 
   return {
     revenue: netRevenue,
     cashIn, // 💰 CON SỐ QUAN TRỌNG NHẤT
     paidAtCounter,
     debtCollected,
+    repairCollected,
     refunded,
     creditGiven,
     financePending,
     // % doanh thu thật sự thành tiền mặt. Dưới 80% là bán chịu quá tay.
     cashRate:
       netRevenue > 0 ? Math.round((cashIn / netRevenue) * 100) : 0,
+  }
+}
+/* ==========================================================================
+ * 🆕 TIỀN VÀO / TIỀN RA THEO HÌNH THỨC THANH TOÁN
+ * ==========================================================================
+ *
+ * VÌ SAO CẦN:
+ *   Cuối ngày chủ shop phải đối soát: két có bao nhiêu tiền mặt, ngân hàng về
+ *   bao nhiêu, máy POS quẹt thẻ bao nhiêu. Trước đây app lưu đủ paymentMethod
+ *   trên từng đơn nhưng KHÔNG có chỗ nào cộng lại — muốn biết phải mở từng đơn.
+ *
+ * 3 NGUỒN TIỀN VÀO:
+ *   1. Khách trả tại quầy khi mua/sửa   (Order.paidAmount)
+ *   2. Khách trả nợ cũ                  (CustomerPayment.amount)
+ *   3. Trừ đi hoàn tiền trả hàng        (Order type=RETURN)
+ *
+ * ⚠️ ĐƠN MIXED: tách theo cashAmount / transferAmount đã ghi trên đơn.
+ *    Thiếu số liệu tách (đơn cũ) thì dồn hết vào Tiền mặt và ĐÁNH DẤU để
+ *    chủ shop biết con số đó chưa chắc chắn — thà nói thật còn hơn báo đẹp.
+ * ========================================================================== */
+export async function getPaymentMethodReport(
+  from: Date,
+  to: Date,
+  branchId?: string
+) {
+  const branchFilter = await getBranchFilter(branchId)
+  if (branchFilter === null) return null
+
+  const [sales, returns, debtPays, supplierPays, resPays, bills, tradeIns] =
+    await Promise.all([
+    db.order.findMany({
+      where: {
+        createdAt: { gte: from, lte: to },
+        type: "SALE",
+        cancelledAt: null,
+        ...branchFilter,
+      },
+      select: {
+        paidAmount: true,
+        paymentMethod: true,
+        cashAmount: true,
+        transferAmount: true,
+        invoiceKind: true,
+        depositApplied: true, // 🆕 phần đã thu từ hôm khách cọc
+        tradeInValue: true, // 🆕 phần khách trả bằng máy cũ
+      } ,
+    }),
+    db.order.findMany({
+      where: {
+        createdAt: { gte: from, lte: to },
+        type: "RETURN",
+        ...branchFilter,
+      },
+      select: { total: true, paymentMethod: true },
+    }),
+    db.customerPayment.findMany({
+      where: { paidAt: { gte: from, lte: to }, order: { ...branchFilter } },
+      select: { amount: true, method: true },
+    }),
+    db.supplierPayment.findMany({
+      where: { paidAt: { gte: from, lte: to } },
+      select: { amount: true, method: true },
+    }),
+    /* 🆕 TIỀN CỌC — vào và ra.
+     * Cọc KHÔNG phải doanh thu, nên nó không nằm trong bảng orders. Nhưng
+     * tiền có vào két thật, nên BẮT BUỘC phải có ở đây thì cuối ngày đếm
+     * két mới khớp. Thiếu khoản này là mỗi ngày lệch đúng bằng số cọc. */
+    db.reservationPayment.findMany({
+      where: { paidAt: { gte: from, lte: to } },
+      select: { amount: true, method: true, type: true },
+    }),
+    /* 🆕 THU HỘ TRẢ GÓP — tiền của công ty tài chính đi qua két shop.
+     * KHÔNG phải doanh thu, nhưng CÓ trong két nên phải đối soát. Thiếu khoản
+     * này là đếm két thấy thừa tiền mà không hiểu vì đâu. */
+    db.billCollection.findMany({
+      where: {
+        OR: [
+          { collectedAt: { gte: from, lte: to } },
+          { remittedAt: { gte: from, lte: to } },
+        ],
+        status: { not: "CANCELLED" },
+      },
+      select: {
+        amount: true, method: true, collectedAt: true,
+        remittedAt: true, remitMethod: true, status: true,
+      },
+    }),
+    /* 🆕 THU MÁY CŨ — TIỀN RA KHỎI KÉT.
+     *
+     * 🔴 Shop trả tiền cho khách để mua máy cũ, nhưng khoản đó không nằm
+     *    trong báo cáo nào — đếm két cuối ngày thấy THIẾU mà không hiểu vì đâu.
+     *
+     * Hai trường hợp có tiền ra:
+     *   • BUY_ONLY  — mua thuần, trả toàn bộ giá thu
+     *   • TRADE_IN  — đổi mới mà máy cũ ĐẮT HƠN đơn → trả lại phần dư
+     */
+    db.tradeIn.findMany({
+      where: {
+        createdAt: { gte: from, lte: to },
+        status: { not: "CANCELLED" },
+      },
+      select: {
+        quotedPrice: true,
+        payMethod: true,
+        type: true,
+        cashBack: true,
+        cashBackMethod: true,
+      },
+    }),
+  ])
+
+  const zero = () => ({ CASH: 0, TRANSFER: 0, CARD: 0 })
+  const banHang = zero() // khách trả khi mua / sửa
+  const thuNo = zero() // khách trả nợ cũ
+  const hoanTien = zero() // tiền trả lại khách
+  const traNCC = zero() // tiền trả nhà cung cấp
+  const nhanCoc = zero() // 🆕 khách đưa cọc — TIỀN VÀO, KHÔNG phải doanh thu
+  const hoanCoc = zero() // 🆕 shop trả cọc lại — TIỀN RA
+  const thuHo = zero() // 🆕 thu hộ trả góp — TIỀN VÀO, của cty tài chính
+  const nopCTTC = zero() // 🆕 nộp cho cty tài chính — TIỀN RA
+  const muaMayCu = zero() // 🆕 trả khách để mua máy cũ — TIỀN RA
+
+  /** Đơn MIXED thiếu số liệu tách — con số Tiền mặt chưa chắc chắn */
+  let mixedThieuSoLieu = 0
+
+  for (const o of sales as any[]) {
+    /* 🆕 TRỪ PHẦN TRẢ BẰNG TIỀN CỌC.
+     * Khách mua 21,5tr, đã cọc 2tr từ tuần trước, hôm nay đưa thêm 19,5tr.
+     * Tiền vào két HÔM NAY chỉ là 19,5tr. Hai triệu kia đã được ghi "Nhận cọc"
+     * từ tuần trước rồi — tính lại lần nữa là NHÂN ĐÔI, đếm két không khớp. */
+    /* Trừ cả phần trả bằng MÁY CŨ — khách đưa hiện vật, không có đồng nào
+     * vào két cho phần đó. */
+    const tienMoi = Math.max(
+      0,
+      o.paidAmount - (o.depositApplied ?? 0) - (o.tradeInValue ?? 0)
+    )
+    if (tienMoi <= 0) continue
+    if (o.paymentMethod === "MIXED") {
+      const cash = o.cashAmount ?? 0
+      const tr = o.transferAmount ?? 0
+      if (cash + tr <= 0) {
+        // Đơn cũ không ghi tách → dồn vào tiền mặt, nhưng phải báo cho biết
+        banHang.CASH += tienMoi
+        mixedThieuSoLieu += tienMoi
+      } else {
+        banHang.CASH += cash
+        banHang.TRANSFER += tr
+      }
+    } else {
+      const k = o.paymentMethod as "CASH" | "TRANSFER" | "CARD"
+      if (k in banHang) banHang[k] += tienMoi
+    }
+  }
+
+  for (const p of debtPays) {
+    const k = (p.method === "MIXED" ? "CASH" : p.method) as keyof ReturnType<typeof zero>
+    if (k in thuNo) thuNo[k] += p.amount
+  }
+  for (const r of returns) {
+    const k = (r.paymentMethod === "MIXED" ? "CASH" : r.paymentMethod) as keyof ReturnType<typeof zero>
+    if (k in hoanTien) hoanTien[k] += r.total
+  }
+  for (const s of supplierPays) {
+    const k = (s.method === "MIXED" ? "CASH" : s.method) as keyof ReturnType<typeof zero>
+    if (k in traNCC) traNCC[k] += s.amount
+  }
+  for (const t of tradeIns as any[]) {
+    if (t.type === "BUY_ONLY") {
+      const k = (t.payMethod === "MIXED" ? "CASH" : t.payMethod) as keyof ReturnType<typeof zero>
+      if (k in muaMayCu) muaMayCu[k] += t.quotedPrice
+    } else if (t.cashBack > 0) {
+      /* Đổi mới mà máy cũ ĐẮT HƠN đơn → shop trả lại phần dư.
+       * Phần trừ vào đơn không có tiền ra, nhưng phần dư này thì CÓ. */
+      const k = ((t.cashBackMethod ?? "CASH") === "MIXED"
+        ? "CASH"
+        : (t.cashBackMethod ?? "CASH")) as keyof ReturnType<typeof zero>
+      if (k in muaMayCu) muaMayCu[k] += t.cashBack
+    }
+  }
+  for (const b of bills as any[]) {
+    // Thu trong kỳ → tiền vào
+    if (b.collectedAt >= from && b.collectedAt <= to) {
+      const k = (b.method === "MIXED" ? "CASH" : b.method) as keyof ReturnType<typeof zero>
+      if (k in thuHo) thuHo[k] += b.amount
+    }
+    // Nộp trong kỳ → tiền ra
+    if (b.remittedAt && b.remittedAt >= from && b.remittedAt <= to) {
+      const k = ((b.remitMethod ?? b.method) === "MIXED"
+        ? "CASH"
+        : (b.remitMethod ?? b.method)) as keyof ReturnType<typeof zero>
+      if (k in nopCTTC) nopCTTC[k] += b.amount
+    }
+  }
+  for (const p of resPays as any[]) {
+    const k = (p.method === "MIXED" ? "CASH" : p.method) as keyof ReturnType<typeof zero>
+    if (!(k in nhanCoc)) continue
+    if (p.type === "DEPOSIT") nhanCoc[k] += p.amount
+    else hoanCoc[k] += p.amount
+  }
+
+  const METHODS = ["CASH", "TRANSFER", "CARD"] as const
+  const LABEL: Record<string, string> = {
+    CASH: "Tiền mặt",
+    TRANSFER: "Chuyển khoản",
+    CARD: "Quẹt thẻ",
+  }
+
+  const rows = METHODS.map((m) => {
+    // 🆕 Cọc tính vào TIỀN VÀO / TIỀN RA để cuối ngày khớp két,
+    //    nhưng KHÔNG tính vào doanh thu (doanh thu nằm ở cột banHang).
+    const vao = banHang[m] + thuNo[m] + nhanCoc[m] + thuHo[m]
+    const ra = hoanTien[m] + traNCC[m] + hoanCoc[m] + nopCTTC[m] + muaMayCu[m]
+    return {
+      method: m,
+      label: LABEL[m],
+      banHang: banHang[m],
+      thuNo: thuNo[m],
+      nhanCoc: nhanCoc[m], // 🆕
+      hoanCoc: hoanCoc[m], // 🆕
+      thuHo: thuHo[m], // 🆕
+      nopCTTC: nopCTTC[m], // 🆕
+      muaMayCu: muaMayCu[m], // 🆕
+      hoanTien: hoanTien[m],
+      traNCC: traNCC[m],
+      vao,
+      ra,
+      thuc: vao - ra,
+    }
+  })
+
+  const tong = rows.reduce(
+    (a, r) => ({
+      banHang: a.banHang + r.banHang,
+      thuNo: a.thuNo + r.thuNo,
+      nhanCoc: a.nhanCoc + r.nhanCoc,
+      hoanCoc: a.hoanCoc + r.hoanCoc,
+      thuHo: a.thuHo + r.thuHo,
+      nopCTTC: a.nopCTTC + r.nopCTTC,
+      muaMayCu: a.muaMayCu + r.muaMayCu,
+      hoanTien: a.hoanTien + r.hoanTien,
+      traNCC: a.traNCC + r.traNCC,
+      vao: a.vao + r.vao,
+      ra: a.ra + r.ra,
+      thuc: a.thuc + r.thuc,
+    }),
+    {
+      banHang: 0, thuNo: 0, nhanCoc: 0, hoanCoc: 0, thuHo: 0, nopCTTC: 0,
+      muaMayCu: 0,
+      hoanTien: 0, traNCC: 0, vao: 0, ra: 0, thuc: 0,
+    }
+  )
+
+  return {
+    rows: rows.map((r) => ({
+      ...r,
+      // % trên tổng tiền vào — biết cơ cấu thanh toán của shop
+      tyLe: tong.vao > 0 ? Math.round((r.vao / tong.vao) * 100) : 0,
+    })),
+    tong,
+    mixedThieuSoLieu,
   }
 }

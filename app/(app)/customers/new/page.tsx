@@ -26,7 +26,7 @@ export default function NewCustomerPage() {
         </div>
       </div>
 
-      <Card className="p-6">
+      <Card className="p-4 md:p-6">
         <NewCustomerForm />
       </Card>
     </div>

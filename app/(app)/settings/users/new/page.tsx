@@ -40,7 +40,7 @@ export default async function NewUserPage() {
         </div>
       </div>
 
-      <Card className="p-6">
+      <Card className="p-4 md:p-6">
         <UserForm branches={branches} currentUserRole={role} />
       </Card>
     </div>

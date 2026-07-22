@@ -9,6 +9,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { FINANCE_COMPANIES } from "@/lib/finance-company"
 import { checkDebtAllowed } from "@/actions/debt"
 import { DEBT_LIMITS } from "@/lib/debt-limits"
 import { formatVND } from "@/lib/utils"
@@ -26,7 +27,6 @@ export type DebtPayload = {
   blocked: boolean
 }
 
-const FINANCE_COMPANIES = ["Home Credit", "FE Credit", "HD Saison", "Mirae Asset", "Khác"]
 
 /** Tỷ lệ khách phải trả trước tối thiểu = 1 − MAX_DEBT_RATIO (mặc định 70%) */
 const MIN_PAID_RATE = 1 - DEBT_LIMITS.MAX_DEBT_RATIO

@@ -60,7 +60,7 @@ export function ExportExcelButton({
       const cd = res.headers.get("Content-Disposition") || ""
       const m = cd.match(/filename="(.+?)"/)
       a.download =
-        m?.[1] || `Habato_${type}_${new Date().toISOString().slice(0, 10)}.xlsx`
+        m?.[1] || `3Tot_${type}_${new Date().toISOString().slice(0, 10)}.xlsx`
 
       document.body.appendChild(a)
       a.click()

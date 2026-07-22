@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { generateCareTasks } from "@/actions/care"
+import { releaseHeldReferrals, expireOldPoints } from "@/actions/points"
 
 /**
  * CRON — SINH VIỆC CSKH MỖI SÁNG
@@ -36,11 +37,25 @@ export async function GET(req: Request) {
   }
 
   try {
-    const result = await generateCareTasks()
+    const result = await generateCareTasks(secret)
+
+    /* 🆕 TÍCH ĐIỂM — 2 việc định kỳ, gộp chung cron cho gọn:
+     *   1. Mở khoá điểm giới thiệu đã qua 7 ngày giữ
+     *   2. Cho hết hạn các lô điểm quá 12 tháng
+     * Lỗi ở đây KHÔNG được làm hỏng việc sinh việc CSKH. */
+    let points: any = {}
+    try {
+      points.released = await releaseHeldReferrals(secret)
+      points.expired = await expireOldPoints(secret)
+    } catch (e: any) {
+      points.error = e?.message ?? String(e)
+    }
+
     return NextResponse.json({
       ok: true,
       at: new Date().toISOString(),
       ...result,
+      points,
     })
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: e.message }, { status: 500 })

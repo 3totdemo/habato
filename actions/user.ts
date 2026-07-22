@@ -34,6 +34,11 @@ async function requireAdmin() {
  * Danh sách nhân viên kèm chi nhánh được gán
  */
 export async function getUsersList() {
+  // 🔒 VÁ 21/07 — hàm export trong file 'use server' gọi được thẳng từ
+  //    trình duyệt. Không chặn là lộ danh sách nhân sự và vai trò.
+  const _s = await auth()
+  if (!_s?.user) return []
+
   const users = await db.user.findMany({
     include: {
       branches: {
@@ -62,6 +67,11 @@ export async function getUsersList() {
  * Danh sách chi nhánh (cho dropdown)
  */
 export async function getBranchesList() {
+  // 🔒 VÁ 21/07 — hàm export trong file 'use server' gọi được thẳng từ
+  //    trình duyệt. Không chặn là lộ danh sách chi nhánh.
+  const _s = await auth()
+  if (!_s?.user) return []
+
   return await db.branch.findMany({
     orderBy: { name: "asc" },
     select: { id: true, name: true },

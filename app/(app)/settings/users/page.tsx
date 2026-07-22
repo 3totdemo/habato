@@ -33,7 +33,7 @@ export default async function UsersPage() {
   const lockedCount = users.length - activeCount
 
   return (
-    <div className="p-6">
+    <div className="p-4 md:p-6">
       {/* Header */}
       <div className="mb-6 flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">

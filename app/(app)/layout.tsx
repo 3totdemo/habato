@@ -1,4 +1,5 @@
 import { Sidebar } from "@/components/shared/sidebar";
+import { MobileNav } from "@/components/shared/mobile-nav";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { getMyBranches, getCurrentBranch } from "@/actions/branch";
@@ -30,7 +31,17 @@ export default async function AppLayout({
         branches={branches}
         currentBranch={currentBranch}
       />
-      <main className="flex-1 overflow-x-hidden"><DebtAlertBanner />{children}</main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <MobileNav
+          role={role}
+          branches={branches}
+          currentBranch={currentBranch}
+        />
+        <main className="flex-1 overflow-x-hidden">
+          <DebtAlertBanner />
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

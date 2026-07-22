@@ -1,0 +1,23 @@
+BỘ KIỂM TRA TRƯỚC KHI BUILD  —  chạy CẢ BA
+════════════════════════════════════════════════════════════════
+
+    cd F:\webapp3tot\3tot-mobile
+
+    python kiem-tra\kiem-tra-prisma-1.py .
+    python kiem-tra\kiem-tra-prisma-2.py .
+    python kiem-tra\kiem-tra-useserver.py .
+
+Thấy ✅ cả ba mới chạy:  npm run build
+Thấy 🔴 thì DỪNG, gửi kết quả cho Hana.
+
+────────────────────────────────────────────────────────────────
+Mỗi công cụ bắt một loại lỗi mà `npx tsc` KHÔNG thấy:
+
+1. kiem-tra-prisma-1  → include/select trỏ vào quan hệ chưa khai
+                        (lỗi làm sập trang Đơn đặt)
+
+2. kiem-tra-prisma-2  → where/data/orderBy dùng trường không có,
+                        giá trị enum sai
+
+3. kiem-tra-useserver → file "use server" export thứ không phải
+                        hàm async (lỗi làm gãy build Thu hộ)

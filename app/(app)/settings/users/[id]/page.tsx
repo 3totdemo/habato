@@ -54,7 +54,7 @@ export default async function EditUserPage({
         </div>
       </div>
 
-      <Card className="p-6">
+      <Card className="p-4 md:p-6">
         <UserForm
           branches={branches}
           currentUserRole={currentRole}

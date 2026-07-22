@@ -1,8 +1,9 @@
 "use server"
 
 import { db } from "@/lib/db"
+import { matchWords } from "@/lib/search"
 import { auth } from "@/auth"
-import { generateOrderCode } from "@/lib/utils"
+import { generateOrderCode, formatDate } from "@/lib/utils"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { logAction } from "@/actions/audit"
@@ -12,10 +13,22 @@ import { getScopedBranchIds, canAccessBranch } from "@/actions/branch"
 // ⬇️ CRM
 import { normalizePhone, isValidVNPhone } from "@/lib/phone"
 import { recalcCustomerStats } from "@/lib/crm-stats"
+import { createTradeInInOrder } from "@/actions/trade-in"
+import {
+  earnPointsForOrder,
+  awardReferral,
+  revokePointsForOrder,
+  redeemPointsForOrder,
+  setReferrerByPhone,
+} from "@/actions/points"
+import { pointsToVnd, maxRedeemVnd, MIN_REDEEM_POINTS } from "@/lib/points"
 import { calcWarrantyEnd } from "@/lib/customer-segment"
 
 const CreateOrderSchema = z.object({
   branchId: z.string().min(1, "Thiếu chi nhánh"),
+  invoiceKind: z.enum(["NEW_SALE", "REPAIR", "WARRANTY"], {
+    required_error: "Phải chọn loại hoá đơn",
+  }),
   customerPhone: z.string().optional(),
   customerName: z.string().optional(),
 
@@ -23,6 +36,9 @@ const CreateOrderSchema = z.object({
   customerId: z.string().optional(),
   customerBirthday: z.string().optional(),
   customerBirthdayRefused: z.boolean().optional(),
+  // 🆕 Đơn Bảo hành/Sửa chữa: máy khách mang tới (KHÔNG bỏ vào giỏ)
+  serviceImei: z.string().optional(),
+  serviceIssue: z.string().optional(), // mô tả lỗi khách báo
 
   items: z
     .array(
@@ -38,6 +54,27 @@ const CreateOrderSchema = z.object({
     )
     .min(1),
   discount: z.number().default(0),
+  // 🆕 TÍCH ĐIỂM — khách trả một phần bằng điểm
+  pointsUsed: z.number().min(0).optional(),
+  pointsValue: z.number().min(0).optional(),
+  /** 🆕 SĐT người giới thiệu khách này (chỉ ghi nhận lần đầu) */
+  referrerPhone: z.string().optional(),
+  /** 🆕 Áp tiền cọc của đơn đặt trước vào đơn này */
+  reservationId: z.string().optional(),
+  /** 🆕 THU CŨ ĐỔI MỚI — máy cũ khách đưa để trừ vào đơn */
+  tradeIn: z
+    .object({
+      deviceName: z.string().min(1),
+      imei: z.string().min(6),
+      condition: z.string().optional(),
+      quotedPrice: z.number().min(1),
+      customerIdCard: z.string().min(9),
+      /** Để trống nếu chưa có model — kỹ thuật xếp lúc kiểm */
+      productId: z.string().optional(),
+      /** Hình thức trả lại tiền dư cho khách */
+      cashBackMethod: z.enum(["CASH", "TRANSFER"]).optional(),
+    })
+    .optional(),
   paymentMethod: z.enum(["CASH", "TRANSFER", "CARD", "MIXED"]),
   cashAmount: z.number().optional(),
   transferAmount: z.number().optional(),
@@ -91,15 +128,137 @@ export async function createOrder(input: z.infer<typeof CreateOrderSchema>) {
     return { error: "Bạn không có quyền bán hàng tại chi nhánh này" }
   }
 
-  const subtotal = data.items.reduce((s, i) => s + i.price * i.qty, 0)
-  const total = subtotal - data.discount
+  /* 🔒 VÁ 21/07 — CHẶN BÁN MÁY GIÁ 0đ.
+   *
+   * Máy có IMEI mà giá 0 gần như chắc chắn là NHẦM: nhân viên quên nhập giá,
+   * hoặc chọn nhầm máy chưa đặt giá bán. Một con máy 20 triệu ghi 0đ là mất
+   * trắng cả vốn lẫn lãi, mà báo cáo vẫn xanh nên không ai phát hiện.
+   *
+   * PHỤ KIỆN thì VẪN CHO 0đ — shop có mã "QUÀ TẶNG · Mũ bảo hiểm" tặng kèm
+   * thật, chặn cứng là hỏng luồng đang dùng. */
+  const zeroDevice = data.items.find((i) => i.unitId && i.price <= 0)
+  if (zeroDevice) {
+    return {
+      error:
+        "Máy trong giỏ đang để giá 0đ — kiểm tra lại giá bán trước khi thanh toán. " +
+        "(Nếu tặng máy thật thì nhập 1đ và ghi lý do vào ghi chú đơn.)",
+    }
+  }
 
-  if (total < 0) return { error: "Giảm giá lớn hơn tổng tiền hàng" }
+  const subtotal = data.items.reduce((s, i) => s + i.price * i.qty, 0)
+  /* 🆕 KHÁCH TRẢ MỘT PHẦN BẰNG ĐIỂM.
+   * KIỂM LẠI Ở MÁY CHỦ, không tin số từ trình duyệt — người dùng sửa được dữ
+   * liệu gửi lên, mà đây là thứ quy ra tiền thật. */
+  let usePoints = Math.max(0, Math.round(data.pointsUsed ?? 0))
+  let useValue = Math.max(0, Math.round(data.pointsValue ?? 0))
+
+  if (usePoints > 0) {
+    if (!data.customerId) {
+      return { error: "Phải chọn khách hàng thì mới dùng được điểm" }
+    }
+    const cus: any = await db.customer.findUnique({
+      where: { id: data.customerId },
+      select: { points: true } ,
+    })
+    const co = cus?.points ?? 0
+    if (usePoints > co) {
+      return { error: `Khách chỉ có ${co} điểm, không đủ ${usePoints} điểm` }
+    }
+    if (usePoints < MIN_REDEEM_POINTS) {
+      return { error: `Tối thiểu ${MIN_REDEEM_POINTS} điểm mỗi lần đổi` }
+    }
+    // Giá trị quy đổi tính LẠI ở máy chủ, bỏ qua số client gửi lên
+    useValue = pointsToVnd(usePoints)
+
+    // Trần theo loại hàng
+    const dev = data.items.reduce(
+      (s, i) => s + (i.unitId ? i.price * i.qty : 0),
+      0
+    )
+    const svc = subtotal - dev
+    const cap = maxRedeemVnd({ deviceAmount: dev, serviceAmount: svc })
+    if (useValue > cap) {
+      return {
+        error: `Đơn này chỉ được đổi tối đa ${cap.toLocaleString("vi-VN")}đ bằng điểm`,
+      }
+    }
+  } else {
+    useValue = 0
+  }
+
+  const goodsTotal = subtotal - data.discount - useValue
+  if (goodsTotal < 0) return { error: "Giảm giá + điểm lớn hơn tổng tiền hàng" }
+
+  /* 🆕 ÁP TIỀN CỌC TỪ ĐƠN ĐẶT TRƯỚC.
+   *
+   * ⚠️ ĐIỂM KẾ TOÁN QUAN TRỌNG NHẤT CỦA CẢ TÍNH NĂNG NÀY:
+   *    `total` KHÔNG bị trừ đi tiền cọc. Khách mua máy 21,5tr thì doanh thu
+   *    vẫn là 21,5tr — cọc chỉ là một HÌNH THỨC THANH TOÁN, giống tiền mặt
+   *    hay chuyển khoản. Trừ vào total là doanh thu bị thiếu hụt vĩnh viễn.
+   *
+   *    Thứ cần trừ nằm ở BÁO CÁO DÒNG TIỀN: 2 triệu đó đã vào két từ hôm
+   *    khách cọc rồi, hôm nay chỉ thu thêm 19,5tr. Xem getPaymentMethodReport.
+   */
+  let depositApplied = 0
+  let resv: any = null
+  if (data.reservationId) {
+    resv = await db.reservation.findUnique({
+      where: { id: data.reservationId },
+      select: {
+        id: true, code: true, status: true, customerId: true,
+        depositTotal: true, refundTotal: true,
+      },
+    })
+    if (!resv) return { error: "Không tìm thấy đơn đặt" }
+    if (["COMPLETED", "CANCELLED"].includes(resv.status)) {
+      return { error: `Đơn đặt ${resv.code} đã đóng, không dùng cọc được nữa` }
+    }
+    if (data.customerId && resv.customerId !== data.customerId) {
+      return { error: "Đơn đặt này không phải của khách đang mua" }
+    }
+    const con = resv.depositTotal - resv.refundTotal
+    if (con <= 0) return { error: `Đơn đặt ${resv.code} không còn tiền cọc` }
+    // Cọc nhiều hơn tiền hàng thì chỉ dùng phần vừa đủ, phần dư giữ nguyên
+    depositApplied = Math.min(con, goodsTotal)
+  }
+
+  /* 🆕 THU CŨ ĐỔI MỚI.
+   *
+   * ⚠️ GIỐNG HỆT TIỀN CỌC — `total` KHÔNG bị trừ.
+   *    Khách mua máy 20tr, đưa máy cũ 5tr, trả thêm 15tr thì DOANH THU vẫn
+   *    là 20tr. Máy cũ là HÌNH THỨC THANH TOÁN bằng hiện vật, đồng thời là
+   *    một lần shop MUA HÀNG. Trừ vào total là doanh thu thiếu vĩnh viễn,
+   *    và máy cũ vào kho không có giá vốn.
+   */
+  let tradeInValue = 0
+  /* 🆕 TIỀN TRẢ LẠI KHÁCH khi máy cũ ĐẮT HƠN đơn hàng.
+   *
+   * 🔴 LỖ HỔNG ĐÃ CÓ: bản cũ cắt cụt bằng Math.min() rồi thôi — khách đưa máy
+   *    11,3tr mà chỉ mua 2,48tr thì 8,82tr BIẾN MẤT khỏi hệ thống. Tiền của
+   *    khách, shop nợ mà sổ không ghi.
+   */
+  let tradeInCashBack = 0
+  if (data.tradeIn) {
+    if (!data.customerId && !data.customerPhone) {
+      return { error: "Thu cũ đổi mới bắt buộc có thông tin khách hàng" }
+    }
+    const giaThu = Math.round(data.tradeIn.quotedPrice)
+    if (giaThu <= 0) return { error: "Giá thu máy cũ phải lớn hơn 0" }
+
+    tradeInValue = Math.min(giaThu, goodsTotal)
+    tradeInCashBack = Math.max(0, giaThu - goodsTotal)
+  }
+
+  const total = goodsTotal
 
   /* ═══════════════════════════════════════════════════════════════
    * 🆕 CÔNG NỢ — khách trả bao nhiêu, còn nợ bao nhiêu
    * ═══════════════════════════════════════════════════════════════ */
-  const paid = data.paidAmount ?? total // không nhập = coi như trả đủ
+  /* Tiền khách trả HÔM NAY (chưa gồm cọc đã đưa trước đó) */
+  const paidToday =
+    data.paidAmount ?? Math.max(0, total - depositApplied - tradeInValue)
+  /* Tổng đã trả = cọc cũ + tiền hôm nay. Cọc là một hình thức thanh toán. */
+  const paid = Math.min(total, paidToday + depositApplied + tradeInValue)
   const debt = total - paid
 
   if (paid < 0) return { error: "Số tiền khách trả không được âm" }
@@ -340,8 +499,13 @@ export async function createOrder(input: z.infer<typeof CreateOrderSchema>) {
             staffId,
             type: "SALE",
             subtotal,
+            invoiceKind: data.invoiceKind,
             discount: data.discount,
             total,
+            pointsUsed: usePoints, // 🆕
+            pointsValue: useValue, // 🆕
+            depositApplied, // 🆕 cọc dùng cho đơn này
+            tradeInValue, // 🆕 máy cũ trừ vào đơn
             paymentMethod: data.paymentMethod,
             cashAmount:
               data.paymentMethod === "MIXED" ? data.cashAmount || 0 : null,
@@ -381,20 +545,53 @@ export async function createOrder(input: z.infer<typeof CreateOrderSchema>) {
 
         // ===== 6. Hàng IMEI → SOLD =====
         if (unitIds.length > 0) {
-          await tx.productUnit.updateMany({
-            where: { id: { in: unitIds } },
+          /* 🔴 VÁ 21/07 — CHỐNG BÁN TRÙNG MỘT MÁY CHO HAI KHÁCH.
+           *
+           * Đoạn kiểm tra IN_STOCK ở trên là ĐỌC RỒI MỚI GHI. Postgres chạy
+           * mức READ COMMITTED nên hai giao dịch song song đều đọc thấy
+           * "còn hàng" rồi cùng ghi SOLD — một con máy bán cho hai khách,
+           * hai hoá đơn hợp lệ, kho âm. Với shop 2 chi nhánh cùng bán online
+           * thì đây không phải giả thuyết.
+           *
+           * Cách vá: đưa điều kiện status vào CHÍNH câu UPDATE. Postgres khoá
+           * dòng và kiểm lại điều kiện ngay lúc ghi — người thứ hai sẽ ghi
+           * được 0 dòng, và ta huỷ luôn giao dịch. */
+          const sold = await tx.productUnit.updateMany({
+            where: { id: { in: unitIds }, status: "IN_STOCK" },
             data: { status: "SOLD", soldDate: soldAt },
           })
+          if (sold.count !== unitIds.length) {
+            throw new Error(
+              "Có máy vừa được bán ở nơi khác trong lúc bạn thao tác. " +
+                "Vui lòng quét lại IMEI và kiểm tra tồn kho."
+            )
+          }
         }
 
         // ===== 7. Phụ kiện: TRỪ ĐÚNG KHO CHI NHÁNH =====
         for (const [productId, needQty] of Array.from(accNeed.entries())) {
-          await tx.branchStock.update({
+          /* 🔴 VÁ 21/07 — CHỐNG TỒN PHỤ KIỆN ÂM.
+           * `decrement` trừ vô điều kiện: hai máy cùng bán cái ốp cuối cùng
+           * thì tồn kho xuống -1 mà không ai biết. Đưa điều kiện qty >= needQty
+           * vào câu UPDATE để Postgres tự chặn. */
+          const dec = await tx.branchStock.updateMany({
             where: {
-              productId_branchId: { productId, branchId: data.branchId },
+              productId,
+              branchId: data.branchId,
+              qty: { gte: needQty },
             },
             data: { qty: { decrement: needQty } },
           })
+          if (dec.count === 0) {
+            const p = await tx.product.findUnique({
+              where: { id: productId },
+              select: { name: true },
+            })
+            throw new Error(
+              `"${p?.name ?? "Phụ kiện"}" không đủ hàng ở chi nhánh này ` +
+                "(có thể vừa bán hết). Vui lòng kiểm tra lại tồn kho."
+            )
+          }
           await tx.product.update({
             where: { id: productId },
             data: { stockQty: { decrement: needQty } },
@@ -422,11 +619,135 @@ export async function createOrder(input: z.infer<typeof CreateOrderSchema>) {
         if (customerId) {
           await recalcCustomerStats(customerId, tx)
         }
+// ===== 🆕 ĐƠN BẢO HÀNH/SỬA CHỮA → TỰ TẠO PHIẾU BH =====
+        if (
+          (data.invoiceKind === "WARRANTY" || data.invoiceKind === "REPAIR") &&
+          data.serviceImei?.trim()
+        ) {
+          const svcUnit = await tx.productUnit.findUnique({
+            where: { imei: data.serviceImei.trim() },
+            select: { id: true, status: true },
+          })
+          if (!svcUnit) {
+            throw new Error(
+              `Không tìm thấy máy IMEI ${data.serviceImei.trim()} trong hệ thống. ` +
+                `Máy bảo hành/sửa chữa phải là máy đã bán tại shop.`
+            )
+          }
+          if (svcUnit.status === "WARRANTY") {
+            throw new Error(
+              `Máy ${data.serviceImei.trim()} đang có phiếu bảo hành mở — ` +
+                `hãy xử lý phiếu cũ trong menu Bảo hành.`
+            )
+          }
+          if (!customerId) {
+            throw new Error(
+              "Đơn bảo hành/sửa chữa phải có thông tin khách hàng (SĐT + Tên)."
+            )
+          }
+
+          await tx.warranty.create({
+            data: {
+              code: generateOrderCode("BH"),
+              unitId: svcUnit.id,
+              customerId,
+              orderId: order.id,
+              issue:
+                data.serviceIssue?.trim() ||
+                data.note?.trim() ||
+                (data.invoiceKind === "REPAIR"
+                  ? "Tiếp nhận sửa chữa"
+                  : "Tiếp nhận bảo hành"),
+              status: "ACTIVE",
+              staffId,
+            },
+          })
+
+          // Máy vào shop xử lý → đổi trạng thái, khớp findUnitForWarranty
+          await tx.productUnit.update({
+            where: { id: svcUnit.id },
+            data: { status: "WARRANTY" },
+          })
+        }
+
+        /* 🆕 THU CŨ ĐỔI MỚI — tạo phiếu thu cũ + nhập máy vào kho.
+         * Chạy BÊN TRONG cùng giao dịch bán hàng: nếu tách ra thì có lúc bán
+         * được máy mới mà máy cũ không vào kho, hoặc ngược lại. */
+        if (data.tradeIn && customerId) {
+          await createTradeInInOrder(tx, {
+            customerId,
+            branchId: data.branchId,
+            staffId,
+            orderId: order.id,
+            deviceName: data.tradeIn.deviceName,
+            imei: data.tradeIn.imei,
+            condition: data.tradeIn.condition,
+            // 🔴 GIÁ THU ĐẦY ĐỦ, không phải phần đã trừ — đây là số tiền
+            //    shop thực sự mua con máy đó, dùng làm giá vốn.
+            quotedPrice: tradeInValue + tradeInCashBack,
+            cashBack: tradeInCashBack,
+            cashBackMethod: data.tradeIn.cashBackMethod ?? "CASH",
+            customerIdCard: data.tradeIn.customerIdCard,
+            productId: data.tradeIn.productId,
+          })
+        }
 
         return { order, customerId }
       },
       { maxWait: 15000, timeout: 30000 }
     )
+
+    /* 🆕 TÍCH ĐIỂM — chạy NGOÀI giao dịch tạo đơn.
+     * Cố ý tách ra: điểm lỗi thì đơn hàng vẫn phải bán được. Không bao giờ
+     * để một tính năng khuyến mãi chặn mất doanh thu. */
+    /* 🆕 ĐÓNG ĐƠN ĐẶT — khách đã đến mua thật.
+     * Chạy NGOÀI giao dịch bán hàng: đơn đặt có lỗi thì hoá đơn vẫn phải
+     * đứng vững, chỉ ghi log để xử lại sau. */
+    if (resv && depositApplied > 0) {
+      try {
+        await db.reservation.update({
+          where: { id: resv.id },
+          data: {
+            status: "COMPLETED",
+            orderId: result.order.id,
+            completedAt: new Date(),
+            unitId: null, // nhả máy, khách cầm về rồi
+          },
+        })
+        await logAction({
+          action: "COMPLETE_RESERVATION",
+          targetType: "Reservation",
+          targetId: resv.id,
+          detail:
+            `Đơn đặt ${resv.code} → đã mua · hoá đơn ${result.order.code} · ` +
+            `dùng cọc ${depositApplied.toLocaleString("vi-VN")}đ`,
+        })
+      } catch (e) {
+        console.error("Đóng đơn đặt lỗi (hoá đơn vẫn hợp lệ):", e)
+      }
+    }
+
+    try {
+      // ① TRỪ điểm khách vừa dùng (ghi sổ cái, không sửa số dư trực tiếp)
+      if (usePoints > 0 && result.customerId) {
+        await redeemPointsForOrder({
+          customerId: result.customerId,
+          orderId: result.order.id,
+          points: usePoints,
+          value: useValue,
+        })
+      }
+      // ② CỘNG điểm cho đơn này (tính trên tiền THỰC TRẢ, đã trừ điểm)
+      await earnPointsForOrder(result.order.id)
+      // ③ Ghi nhận người giới thiệu (nếu nhân viên có hỏi được)
+      if (data.referrerPhone?.trim() && result.customerId) {
+        await setReferrerByPhone(result.customerId, data.referrerPhone.trim())
+      }
+      // ④ Xét thưởng — 4 hàng rào nằm trong awardReferral
+      await awardReferral(result.order.id)
+    } catch (e) {
+      console.error("Tích điểm lỗi (đơn vẫn hợp lệ):", e)
+    }
 
     // ===== AUDIT LOG =====
     await logAction({
@@ -462,7 +783,7 @@ export async function createOrder(input: z.infer<typeof CreateOrderSchema>) {
           `${data.debtType ?? "CREDIT"}` +
           (data.financeCompany ? ` (${data.financeCompany})` : "") +
           (data.dueDate
-            ? ` · hạn ${new Date(data.dueDate).toLocaleDateString("vi-VN")}`
+            ? ` · hạn ${formatDate(new Date(data.dueDate))}`
             : " · ⚠️ KHÔNG CÓ HẠN TRẢ") +
           (debtCustomerId ? "" : " · ⚠️ KHÁCH MỚI HOÀN TOÀN") +
           ` · Lý do: ${data.debtNote}`,
@@ -502,6 +823,7 @@ export async function createOrder(input: z.infer<typeof CreateOrderSchema>) {
     revalidatePath("/dashboard")
     revalidatePath("/customers")
     revalidatePath("/care")
+    revalidatePath("/warranty") // 🆕 phiếu BH vừa tạo hiện ngay trong menu Bảo hành
     revalidatePath("/debts") // 🆕 sổ công nợ khách
 
     return {
@@ -522,6 +844,11 @@ export async function createOrder(input: z.infer<typeof CreateOrderSchema>) {
 export async function getOrdersList(params?: {
   query?: string
   branchId?: string
+  /** today | 7d | 30d | month | all — mặc định 30d */
+  range?: string
+  from?: string
+  to?: string
+  kind?: string
 }) {
   const session = await auth()
   if (!session?.user) return []
@@ -539,29 +866,54 @@ export async function getOrdersList(params?: {
     : {}
 
   const q = params?.query?.trim()
+// 🆕 LỌC THEO THỜI GIAN.
+  // Trước đây getOrdersList lấy take: 100 đơn gần nhất, KHÔNG lọc ngày.
+  // Bán 3 năm rồi thì 100 đơn ≈ 2 tuần — mọi đơn cũ hơn KHÔNG TÌM ĐƯỢC.
+  const nowD = new Date()
+  let gte: Date | undefined
+  let lte: Date | undefined
 
+  if (params?.from) gte = new Date(params.from + "T00:00:00")
+  if (params?.to) lte = new Date(params.to + "T23:59:59")
+
+  if (!gte && !lte) {
+    const r = params?.range || "30d"
+    if (r === "today") {
+      gte = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate())
+    } else if (r === "7d") {
+      gte = new Date(Date.now() - 7 * 86_400_000)
+    } else if (r === "30d") {
+      gte = new Date(Date.now() - 30 * 86_400_000)
+    } else if (r === "month") {
+      gte = new Date(nowD.getFullYear(), nowD.getMonth(), 1)
+    }
+    // "all" → không lọc ngày
+  }
+
+  const dateFilter = gte || lte ? { createdAt: { ...(gte ? { gte } : {}), ...(lte ? { lte } : {}) } } : {}
   const orders = await db.order.findMany({
     where: {
       ...branchFilter,
-      ...(q
-        ? {
-            OR: [
-              { code: { contains: q, mode: "insensitive" as const } },
-              {
-                customer: {
-                  name: { contains: q, mode: "insensitive" as const },
-                },
-              },
-              { customer: { phone: { contains: normalizePhone(q) || q } } },
-            ],
-          }
-        : {}),
+      ...dateFilter,
+      ...(params?.kind ? { invoiceKind: params.kind as any } : {}),
+      /* 🔄 SỬA 21/07 — TÌM KIẾM CHUYỂN SANG LỌC TRONG BỘ NHỚ.
+       *
+       * Trước đây lọc bằng SQL, gặp 2 giới hạn:
+       *   • Postgres của Supabase chưa bật extension unaccent → gõ "mai phuong"
+       *     không ra "Mai Phượng"
+       *   • Không tìm được theo IMEI của máy trong đơn
+       *
+       * Giờ lấy đơn theo thời gian/chi nhánh rồi lọc trong bộ nhớ bằng
+       * matchWords() — cùng một luật với mọi ô tìm khác trong app: bỏ dấu,
+       * tách từ, không cần đúng thứ tự. Trần 500 đơn nên hoàn toàn nhẹ.
+       */
     },
     select: {
       id: true,
       code: true,
       type: true,
       total: true,
+      invoiceKind: true,
       paidAmount: true, // 🆕
       debtType: true, // 🆕
       dueDate: true, // 🆕
@@ -573,14 +925,32 @@ export async function getOrdersList(params?: {
       staff: { select: { name: true } },
       branch: { select: { name: true } },
       _count: { select: { items: true } },
+      // 🆕 IMEI của máy trong đơn — để quét máy ra được đơn đã bán
+      items: { select: { unit: { select: { imei: true } } } },
     },
     orderBy: { createdAt: "desc" },
-    take: 100,
+    take: 500,
   })
 
   const now = Date.now()
 
-  return orders.map((o) => {
+  /* 🆕 LỌC TRONG BỘ NHỚ — một luật với mọi ô tìm khác trong app.
+   * Tìm được: mã đơn · tên khách · SĐT · IMEI máy trong đơn.
+   * Bỏ dấu tiếng Việt, tách từ, không cần đúng thứ tự. */
+  const rows = q
+    ? orders.filter((o: any) => {
+        const imeis = (o.items ?? [])
+          .map((i: any) => i.unit?.imei ?? "")
+          .filter(Boolean)
+          .join(" ")
+        return matchWords(
+          `${o.code} ${o.customer?.name ?? ""} ${o.customer?.phone ?? ""} ${imeis}`,
+          q
+        )
+      })
+    : orders
+
+  return rows.map((o) => {
     const debt = o.total - o.paidAmount
     const daysLeft = o.dueDate
       ? Math.ceil((o.dueDate.getTime() - now) / 86_400_000)
@@ -600,6 +970,7 @@ export async function getOrdersList(params?: {
       staffName: o.staff?.name || "—",
       branchName: o.branch?.name || "—",
       itemCount: o._count.items,
+      invoiceKind: o.invoiceKind,
       // 🆕 CÔNG NỢ
       paidAmount: o.paidAmount,
       debt,
@@ -638,6 +1009,10 @@ export async function getOrderDetail(orderId: string) {
         orderBy: { paidAt: "desc" },
       },
       returns: { select: { id: true, code: true } },
+      warranties: {
+        select: { id: true, code: true, status: true, issue: true, receivedAt: true },
+        orderBy: { receivedAt: "desc" },
+      },
       items: {
         include: {
           product: { select: { name: true, sku: true } },
@@ -665,7 +1040,7 @@ export async function getOrderDetail(orderId: string) {
  *   - Chỉ OWNER / ADMIN được huỷ · trong 7 ngày · bắt buộc ghi lý do
  *   - Đơn đã có phiếu trả hàng → KHÔNG cho huỷ
  *   - 🆕 Đơn ĐÃ THU TIỀN NỢ → KHÔNG cho huỷ (phải hoàn tiền trước)
- *   - Máy IMEI: về IN_STOCK, giữ nguyên loại A/B/C
+ *   - Máy IMEI: về IN_STOCK, giữ nguyên tình trạng lúc nhập
  *   - 🆕 Tính lại chỉ số CRM + CÔNG NỢ của khách
  * ========================================================================== */
 
@@ -817,6 +1192,14 @@ export async function cancelOrder(data: { orderId: string; reason: string }) {
       },
       { maxWait: 15000, timeout: 30000 }
     )
+
+    /* 🆕 HUỶ ĐƠN → THU HỒI SẠCH ĐIỂM.
+     * Không thu hồi thì mua → nhận điểm → huỷ đơn là moi được điểm miễn phí. */
+    try {
+      await revokePointsForOrder(data.orderId, `Huỷ đơn: ${data.reason.trim()}`, 1)
+    } catch (e) {
+      console.error("Thu hồi điểm lỗi:", e)
+    }
 
     await logAction({
       action: "CANCEL_ORDER",

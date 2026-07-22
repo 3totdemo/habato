@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState, useTransition, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import {
   findOrderForReturn,
@@ -19,6 +19,8 @@ import {
   Trash2,
   CheckCircle2,
   AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react"
 
 /* ===================== TYPES ===================== */
@@ -41,7 +43,7 @@ type ReturnRow = {
 /** Tình trạng máy trả — nhân viên chọn */
 const CONDITIONS = [
   { value: "OK", label: "Không vấn đề gì", hint: "Về kho, bán lại như mới" },
-  { value: "RESELL", label: "Bán lại (máy lướt)", hint: "Về kho, hạ xuống loại B" },
+  { value: "RESELL", label: "Bán lại (máy lướt)", hint: "Về kho hàng lướt · nhớ ghi lại tình trạng máy" },
   { value: "BROKEN", label: "Máy lỗi", hint: "Về kho hỏng, không bán được" },
 ]
 
@@ -74,6 +76,20 @@ export default function ReturnClient({
   const [warrantyMonths, setWarrantyMonths] = useState(12)
 
   const [reason, setReason] = useState("")
+  const [page, setPage] = useState(1)
+
+  // Phân trang 15 dòng/trang cho danh sách phiếu trả (chế độ Lịch sử).
+  useEffect(() => {
+    setPage(1)
+  }, [returns.length])
+
+  const PAGE_SIZE = 15
+  const totalPages = Math.max(1, Math.ceil(returns.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const pagedReturns = returns.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  )
 
   /* ---------- Tra đơn ---------- */
   const handleSearch = () => {
@@ -615,6 +631,7 @@ export default function ReturnClient({
 
       {/* ================= LỊCH SỬ ================= */}
       {mode === "list" && (
+        <>
         <div className="overflow-x-auto rounded-lg border">
           <table className="w-full text-sm">
             <thead className="bg-gray-50 text-left text-gray-600">
@@ -640,7 +657,7 @@ export default function ReturnClient({
                   </td>
                 </tr>
               )}
-              {returns.map((r) => (
+              {pagedReturns.map((r) => (
                 <tr key={r.id} className="border-t hover:bg-gray-50">
                   <td className="px-3 py-2 font-mono text-xs font-semibold">
                     {r.code}
@@ -667,6 +684,51 @@ export default function ReturnClient({
             </tbody>
           </table>
         </div>
+
+        {/* ===== PHÂN TRANG 15 DÒNG/TRANG ===== */}
+        {totalPages > 1 && (
+          <div className="mt-4 flex items-center justify-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={safePage <= 1}
+              onClick={() => setPage(Math.max(1, safePage - 1))}
+            >
+              <ChevronLeft className="h-4 w-4" /> Trước
+            </Button>
+
+            {Array.from(new Set([1, safePage - 1, safePage, safePage + 1, totalPages]))
+              .filter((n) => n >= 1 && n <= totalPages)
+              .sort((a, b) => a - b)
+              .map((n, idx, arr) => (
+                <span key={n} className="flex items-center gap-2">
+                  {idx > 0 && arr[idx - 1] < n - 1 && (
+                    <span className="text-xs text-muted-foreground">…</span>
+                  )}
+                  <button
+                    onClick={() => setPage(n)}
+                    className={`rounded-md border px-3 py-1.5 text-xs font-medium transition ${
+                      n === safePage
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "hover:bg-secondary"
+                    }`}
+                  >
+                    {n}
+                  </button>
+                </span>
+              ))}
+
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage(Math.min(totalPages, safePage + 1))}
+            >
+              Sau <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+        )}
+        </>
       )}
     </div>
   )

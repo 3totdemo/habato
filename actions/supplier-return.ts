@@ -1,6 +1,7 @@
 "use server"
 
 import { db } from "@/lib/db"
+import { formatDate } from "@/lib/utils"
 import { auth } from "@/auth"
 import { revalidatePath } from "next/cache"
 import { logAction } from "@/actions/audit"
@@ -37,6 +38,10 @@ import { getScopedBranchIds } from "@/actions/branch"
  *   ❌ WARRANTY  — đang sửa bảo hành, chưa biết kết quả.
  *
  * ⚠️ Máy nhập "hàng lẻ" (không có NCC) → KHÔNG trả được. Không có ai để trả.
+ *
+ * 🔄 CẬP NHẬT 14/07/2026 — GỠ BỎ A/B/C.
+ *    Tình trạng máy giờ chỉ đọc từ `condition` (chữ tự do, chọn từ 6 nút
+ *    ở form nhập hàng). Không còn lớp dự phòng "Loại A/B/C".
  */
 
 /** Vai được trả hàng NCC — việc này GIẢM CÔNG NỢ = động vào tiền → chặt */
@@ -69,14 +74,15 @@ export async function findUnitsForSupplierReturn(query?: string) {
   if (scoped !== null && scoped.length === 0) return { success: true, units: [] }
   const branchFilter: any = scoped !== null ? { branchId: { in: scoped } } : {}
 
-  const q = (query || "").replace(/\D/g, "")
+  // 🆕 khớp cả IMEI (số) lẫn Serial (chữ+số)
+  const ident = (query || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "")
 
   const units = await db.productUnit.findMany({
     where: {
       ...branchFilter,
       status: { in: RETURNABLE as any },
       purchaseOrderId: { not: null }, // phải có phiếu nhập mới truy được NCC
-      ...(q.length >= 4 ? { imei: { contains: q } } : {}),
+      ...(ident.length >= 4 ? { imei: { contains: ident, mode: "insensitive" as const } } : {}),
     },
     include: {
       product: { select: { name: true, sku: true } },
@@ -93,7 +99,7 @@ export async function findUnitsForSupplierReturn(query?: string) {
       },
     },
     orderBy: { createdAt: "desc" },
-    take: q ? 50 : 200,
+    take: ident ? 50 : 200,
   })
 
   return {
@@ -103,8 +109,9 @@ export async function findUnitsForSupplierReturn(query?: string) {
       imei: u.imei,
       productName: u.product.name,
       sku: u.product.sku,
-      // Quy tắc vàng của hệ thống: máy mới hiện chữ tự do, máy cũ lùi về Loại A/B/C
-      conditionLabel: u.condition?.trim() || `Loại ${u.qualityGrade}`,
+      // Chỉ còn 1 nguồn sự thật: chữ tự do do người nhập chọn/gõ.
+      // Máy nhập trước 14/07/2026 chưa có condition → hiện "Chưa ghi tình trạng".
+      conditionLabel: u.condition?.trim() || "Chưa ghi tình trạng",
       note: u.note ?? "",
       costPrice: u.costPrice,
       status: u.status as string,
@@ -220,7 +227,7 @@ export async function createSupplierReturn(data: {
           const debtBefore = po.totalAmount - po.paidAmount
           const debtAfter = newTotal - po.paidAmount
 
-          const stamp = new Date().toLocaleDateString("vi-VN")
+          const stamp =formatDate(new Date())
           const trace = `[Trả NCC ${stamp}] ${list.length} máy · -${amount.toLocaleString(
             "vi-VN"
           )}đ · ${reason}`
@@ -267,7 +274,7 @@ export async function createSupplierReturn(data: {
 
         // Ghi chú riêng từng máy — không đè tình trạng gốc
         for (const u of units) {
-          const trace = `[Đã trả NCC ${new Date().toLocaleDateString("vi-VN")}] ${reason}`
+          const trace = `[Đã trả NCC ${formatDate(new Date())}] ${reason}`
           await tx.productUnit.update({
             where: { id: u.id },
             data: { note: u.note ? `${u.note} · ${trace}` : trace },
@@ -353,7 +360,7 @@ export async function getSupplierReturnHistory() {
     imei: u.imei,
     productName: u.product.name,
     costPrice: u.costPrice,
-    conditionLabel: u.condition?.trim() || `Loại ${u.qualityGrade}`,
+    conditionLabel: u.condition?.trim() || "Chưa ghi tình trạng",
     note: u.note ?? "",
     purchaseCode: u.purchaseOrder?.code ?? "—",
     supplierName: u.purchaseOrder?.supplier?.name ?? "—",

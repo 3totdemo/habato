@@ -51,6 +51,8 @@ export async function getAuditLogs(params?: {
   action?: string
   userId?: string
   limit?: number
+  from?: string
+  to?: string
 }) {
   const session = await auth()
   if (!session?.user) return []
@@ -62,9 +64,20 @@ export async function getAuditLogs(params?: {
   const branchFilter: any =
     scoped !== null ? { branchId: { in: scoped } } : {}
 
+  const dateFilter: any =
+    params?.from || params?.to
+      ? {
+          createdAt: {
+            ...(params.from ? { gte: new Date(params.from + "T00:00:00") } : {}),
+            ...(params.to ? { lte: new Date(params.to + "T23:59:59") } : {}),
+          },
+        }
+      : {}
+
   const logs = await db.auditLog.findMany({
     where: {
       ...branchFilter,
+      ...dateFilter,
       ...(params?.action ? { action: params.action } : {}),
       ...(params?.userId ? { userId: params.userId } : {}),
     },

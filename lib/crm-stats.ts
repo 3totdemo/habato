@@ -41,7 +41,22 @@ export async function recalcCustomerStats(
     select: { total: true, createdAt: true },
   })
 
-  const totalSpent = orders.reduce((s, o) => s + o.total, 0)
+  /* 🔴 SỬA 20/07 — TRỪ TIỀN ĐÃ HOÀN KHI TRẢ HÀNG.
+   *
+   * Bản cũ chỉ cộng đơn SALE, KHÔNG trừ đơn RETURN. Khách mua máy 20 triệu
+   * rồi trả lại thì hồ sơ vẫn ghi "đã chi 20 triệu" — sai phân khúc VIP, sai
+   * cả danh sách khách đáng chăm.
+   *
+   * Với CRM đó là sai lệch nhỏ. Nhưng khi có TÍCH ĐIỂM thì thành lỗ moi tiền:
+   * mua → nhận điểm → trả máy → giữ nguyên điểm. Phải vá trước khi chạy điểm.
+   */
+  const returns = await client.order.findMany({
+    where: { customerId, type: "RETURN" },
+    select: { total: true },
+  })
+  const refunded = returns.reduce((s, o) => s + o.total, 0)
+
+  const totalSpent = Math.max(0, orders.reduce((s, o) => s + o.total, 0) - refunded)
   const orderCount = orders.length
   const lastOrderAt =
     orders.length > 0

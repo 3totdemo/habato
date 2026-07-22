@@ -53,7 +53,7 @@ export function ExportButton({ fromISO, toISO, label }: Props) {
       const csvRows = rows.map((r) =>
         [
           r.orderCode,
-          new Date(r.createdAt).toLocaleString("vi-VN"),
+          new Date(r.createdAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }),
           r.branchName,
           r.staffName,
           r.customerName,
@@ -79,7 +79,7 @@ export function ExportButton({ fromISO, toISO, label }: Props) {
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
       a.href = url
-      a.download = `habato-baocao-${label.replace(/\s/g, "-")}-${new Date()
+      a.download = `3TotMobile-baocao-${label.replace(/\s/g, "-")}-${new Date()
         .toISOString()
         .slice(0, 10)}.csv`
       document.body.appendChild(a)

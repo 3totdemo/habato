@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { createCustomer } from "@/actions/customer"
+import { PhoneExistsWarning } from "@/components/shared/customer-profile-gap"
 import {
   User,
   Phone,
@@ -33,6 +34,7 @@ export function NewCustomerForm() {
   const [note, setNote] = useState("")
 
   const [error, setError] = useState("")
+  const [phoneTaken, setPhoneTaken] = useState(false)
   const [success, setSuccess] = useState("")
   const [pending, startTransition] = useTransition()
 
@@ -96,6 +98,7 @@ export function NewCustomerForm() {
               inputMode="tel"
               required
             />
+            <PhoneExistsWarning phone={phone} onExists={setPhoneTaken} />
             <p className="text-xs text-muted-foreground mt-1">
               10 số, bắt đầu bằng 0
             </p>
@@ -233,7 +236,7 @@ export function NewCustomerForm() {
         >
           Huỷ
         </Button>
-        <Button type="submit" size="lg" disabled={pending} className="flex-1">
+        <Button type="submit" size="lg" disabled={pending || phoneTaken} className="flex-1">
           {pending ? "Đang tạo..." : "Lưu khách hàng"}
         </Button>
       </div>

@@ -8,6 +8,8 @@ import { CARE_META } from "@/lib/care-script"
 import type { CareType } from "@/lib/care-script"
 import { formatVND, formatIMEI, cn } from "@/lib/utils"
 import { CustomerDetailClient } from "./customer-detail-client"
+import { CustomerPointsCard } from "./customer-points-card"
+import { auth } from "@/auth"
 import {
   ArrowLeft,
   Phone,
@@ -38,6 +40,11 @@ export default async function CustomerDetailPage({
   params: { id: string }
 }) {
   const data = await getCustomer360(params.id)
+  // 🆕 Chỉ Chủ shop / Quản trị được chỉnh điểm thủ công
+  const session = await auth()
+  const canAdjustPoints = ["OWNER", "ADMIN"].includes(
+    ((session?.user as any)?.role as string) ?? ""
+  )
   if (!data) notFound()
 
   const { customer: c, devices, orders, warranties, interactions, openTasks, stats } =
@@ -47,7 +54,7 @@ export default async function CustomerDetailPage({
     SEGMENT_META[c.segment as keyof typeof SEGMENT_META] ?? SEGMENT_META.NEW
 
   return (
-    <div className="p-6">
+    <div className="p-4 md:p-6">
       {/* ===== QUAY LẠI ===== */}
       <Link
         href="/customers"
@@ -88,7 +95,7 @@ export default async function CustomerDetailPage({
             <span className="flex items-center gap-1">
               <Cake className="h-3.5 w-3.5" />
               {c.birthday ? (
-                c.birthday.toLocaleDateString("vi-VN")
+                c.birthday.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
               ) : c.birthdayRefused ? (
                 <span className="italic">khách không cho</span>
               ) : (
@@ -229,7 +236,7 @@ export default async function CustomerDetailPage({
                           IMEI {formatIMEI(d.imei)}
                         </p>
                         <p className="mt-0.5 text-xs text-muted-foreground">
-                          Mua {d.soldAt.toLocaleDateString("vi-VN")} · đơn{" "}
+                          Mua {d.soldAt.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })} · đơn{" "}
                           {d.orderCode} · {formatVND(d.price)}
                         </p>
                       </div>
@@ -281,7 +288,7 @@ export default async function CustomerDetailPage({
                 Chưa có đơn hàng nào.
               </p>
             ) : (
-              <table className="w-full text-sm">
+              <div className="overflow-x-auto"><table className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-left text-xs uppercase text-muted-foreground">
                     <th className="py-2">Mã đơn</th>
@@ -307,7 +314,7 @@ export default async function CustomerDetailPage({
                         )}
                       </td>
                       <td className="py-2.5 text-xs tabular">
-                        {o.createdAt.toLocaleDateString("vi-VN")}
+                        {o.createdAt.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
                       </td>
                       <td className="py-2.5 text-xs">
                         {o.items
@@ -322,7 +329,7 @@ export default async function CustomerDetailPage({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </Card>
 
@@ -347,7 +354,7 @@ export default async function CustomerDetailPage({
                         <p className="mt-0.5 text-xs">{w.issue}</p>
                         <p className="mt-0.5 text-xs text-muted-foreground">
                           {w.unit.product.name} ·{" "}
-                          {w.receivedAt.toLocaleDateString("vi-VN")}
+                          {w.receivedAt.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
                         </p>
                       </div>
                       <span className="shrink-0 rounded bg-secondary px-2 py-0.5 text-[10px] font-bold">
@@ -363,6 +370,9 @@ export default async function CustomerDetailPage({
 
         {/* ═══════════ CỘT PHẢI ═══════════ */}
         <div className="space-y-5">
+          {/* 🆕 ĐIỂM THƯỞNG — đặt trên cùng cột phải, thứ nhân viên cần nhìn ngay */}
+          <CustomerPointsCard customerId={c.id} canAdjust={canAdjustPoints} />
+
           <CustomerDetailClient
             customerId={c.id}
             phone={c.phone}
@@ -398,7 +408,7 @@ export default async function CustomerDetailPage({
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold">{i.staff.name}</span>
                       <span className="text-muted-foreground">
-                        {i.createdAt.toLocaleDateString("vi-VN")}
+                        {i.createdAt.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}
                       </span>
                     </div>
                     <p className="mt-0.5 flex flex-wrap items-center gap-1">

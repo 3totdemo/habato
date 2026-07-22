@@ -1,0 +1,36 @@
+﻿actions\inventory.ts:63: qualityGrade: true,
+actions\inventory.ts:178: qualityGrade: u.qualityGrade,
+actions\inventory.ts:583: qualityGrade: "A" | "B" | "C"
+actions\inventory.ts:656: qualityGrade: data.qualityGrade,
+actions\inventory.ts:668: note: `Nhập lô ${cleanImeis.length} máy · ${product.name} · loại ${data.qualityGrade}`,
+actions\inventory.ts:679: detail: `Nhập ${cleanImeis.length} máy ${product.name} (loại ${data.qualityGrade}) — giá vốn ${data.costPrice}`,
+actions\inventory.ts:748: qualityGrade: u.qualityGrade,
+actions\product.ts:81: qualityGrade: unit.qualityGrade,
+actions\product.ts:129: qualityGrade: true,
+actions\product.ts:247: qualityGrade: "A",
+actions\return.ts:79: unit: { select: { id: true, imei: true, status: true, qualityGrade: true } },
+actions\return.ts:120: qualityGrade: it.unit?.qualityGrade ?? "A",
+actions\return.ts:144: qualityGrade: "A",
+actions\return.ts:289: ...(m.grade ? { qualityGrade: m.grade } : {}),
+actions\return.ts:490: ...(m.grade ? { qualityGrade: m.grade } : {}),
+app\(app)\inventory\import\page.tsx:42: qualityGrade: grade,
+app\(app)\inventory\inventory-client.tsx:26: qualityGrade: string
+app\(app)\inventory\inventory-client.tsx:61: qualityGrade: string
+app\(app)\inventory\inventory-client.tsx:441: Loại {u.qualityGrade}
+app\(app)\pos\pos-client.tsx:42: qualityGrade: "A" | "B" | "C"
+app\(app)\pos\pos-client.tsx:110: qualityGrade: "A" | "B" | "C"
+app\(app)\pos\pos-client.tsx:129: qualityGrade: unit.qualityGrade,
+app\(app)\pos\pos-client.tsx:180: qualityGrade: "A",
+app\(app)\pos\pos-client.tsx:250: qualityGrade: u.qualityGrade,
+app\(app)\pos\pos-client.tsx:612: qualityGrade={line.qualityGrade}
+app\api\imei\[imei]\route.ts:63: quality: unit.qualityGrade,
+components\shared\ba-tot-score.tsx:8: *  - qualityGrade: A (Nguyên seal) / B (Like new) / C (Refurb)
+components\shared\ba-tot-score.tsx:13: qualityGrade: "A" | "B" | "C";
+components\shared\ba-tot-score.tsx:27: qualityGrade,
+components\shared\ba-tot-score.tsx:33: const q = gradeLabel[qualityGrade];
+components\shared\product-search-dropdown.tsx:21: qualityGrade: string
+components\shared\product-search-dropdown.tsx:46: qualityGrade: "A" | "B" | "C"
+components\shared\product-search-dropdown.tsx:175: qualityGrade: u.qualityGrade as "A" | "B" | "C",
+components\shared\product-search-dropdown.tsx:269: qualityGrade: u.qualityGrade as "A" | "B" | "C",
+components\shared\product-search-dropdown.tsx:281: <span>Loại {u.qualityGrade}</span>
+prisma\seed.ts:176: qualityGrade: "A",

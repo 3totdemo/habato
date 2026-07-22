@@ -4,6 +4,8 @@ import { db } from "@/lib/db"
 import { auth } from "@/auth"
 import { generateOrderCode } from "@/lib/utils"
 import { revalidatePath } from "next/cache"
+import { recalcCustomerStats } from "@/lib/crm-stats"
+import { revokePointsForOrder } from "@/actions/points"
 import { logAction } from "@/actions/audit"
 import { canAccessBranch, getScopedBranchIds } from "@/actions/branch"
 
@@ -21,11 +23,24 @@ import { canAccessBranch, getScopedBranchIds } from "@/actions/branch"
  *  - Trả hàng = tạo 1 đơn RETURN riêng (KHÔNG xoá đơn SALE gốc)
  *  - Đổi máy = 1 đơn RETURN + 1 đơn SALE mới, chênh lệch có thể âm (shop hoàn tiền)
  *
- * 🔄 CẬP NHẬT 12/07/2026 — bỏ phân hạng A/B/C
- *  Máy trả về KHÔNG bị hạ hạng nữa (không còn hạng). Thay vào đó:
- *  ⚠️ GIỮ NGUYÊN tình trạng gốc, GHÉP THÊM dấu vết trả hàng lên trước.
- *     VD: "Máy đẹp 99%, zin all"  →  "Đã qua tay khách (đổi trả) · Máy đẹp 99%, zin all"
- *  Tuyệt đối KHÔNG ghi đè — mất tình trạng gốc là mất căn cứ định giá bán lại.
+ * ══════════════════════════════════════════════════════════════════════════
+ * 🔄 CẬP NHẬT 14/07/2026 — GỠ BỎ HOÀN TOÀN A/B/C + KHÔNG ĐỤNG VÀO CONDITION
+ * ══════════════════════════════════════════════════════════════════════════
+ *
+ * ① Bỏ `qualityGrade` — không còn phân hạng A/B/C trong hệ thống.
+ *
+ * ② MÁY TRẢ VỀ GIỮ NGUYÊN TÌNH TRẠNG LÚC NHẬP (chủ shop chốt).
+ *    Trước đây code bôi thêm chữ "Đã qua tay khách (đổi trả) · ..." lên
+ *    condition. Giờ KHÔNG. Máy về kho với đúng tình trạng gốc.
+ *
+ *    ⚠️ DẤU VẾT KHÔNG HỀ MẤT — nó nằm ở 3 chỗ khác, đủ để truy sau này:
+ *       1. ProductUnit.note   → "Trả về từ đơn HD-xxx · lý do..."
+ *       2. Đơn RETURN riêng, refOrderId trỏ về đơn bán gốc
+ *       3. StockMovement — sổ kho
+ *    Máy LỖI vẫn chuyển status = DAMAGED → không bao giờ lọt ra bán lại.
+ *
+ * ③ 🐛 SỬA LỖI CŨ: note bị GHI ĐÈ khi trả hàng → mất ghi chú lúc nhập máy.
+ *    Giờ GHÉP thêm, không đè. Ghi chú nhập hàng là căn cứ định giá bán lại.
  */
 
 const RETURN_ROLES = ["OWNER", "ADMIN", "MANAGER", "SALES"]
@@ -34,45 +49,27 @@ const RETURN_ROLES = ["OWNER", "ADMIN", "MANAGER", "SALES"]
 export type ReturnCondition = "OK" | "RESELL" | "BROKEN"
 
 /**
- * Map tình trạng → trạng thái máy + dấu vết ghép vào condition
- *   OK     : Không vấn đề gì  → IN_STOCK, KHÔNG đụng vào condition
- *   RESELL : Bán lại (lướt)   → IN_STOCK, ghép "Đã qua tay khách (đổi trả)"
- *   BROKEN : Máy lỗi          → DAMAGED, ghép "MÁY LỖI — khách trả về"
+ * Map tình trạng → trạng thái máy trong kho
+ *   OK     : Không vấn đề gì  → IN_STOCK
+ *   RESELL : Bán lại (lướt)   → IN_STOCK
+ *   BROKEN : Máy lỗi          → DAMAGED (không bao giờ lọt ra bán lại)
+ *
+ * ⚠️ KHÔNG còn `prefix` — condition của máy giữ nguyên như lúc nhập.
  */
 function mapCondition(cond: ReturnCondition) {
   if (cond === "BROKEN") {
-    return {
-      status: "DAMAGED" as const,
-      prefix: "MÁY LỖI — khách trả về",
-      label: "Máy lỗi",
-    }
+    return { status: "DAMAGED" as const, label: "Máy lỗi" }
   }
   if (cond === "RESELL") {
-    return {
-      status: "IN_STOCK" as const,
-      prefix: "Đã qua tay khách (đổi trả)",
-      label: "Bán lại (máy lướt)",
-    }
+    return { status: "IN_STOCK" as const, label: "Bán lại (máy lướt)" }
   }
-  return {
-    status: "IN_STOCK" as const,
-    prefix: null, // OK → giữ nguyên tình trạng, không thêm gì
-    label: "Không vấn đề gì",
-  }
+  return { status: "IN_STOCK" as const, label: "Không vấn đề gì" }
 }
 
-/** Ghép dấu vết vào tình trạng cũ — KHÔNG ghi đè, KHÔNG lặp lại nếu đã có */
-function mergeCondition(oldCond: string | null, prefix: string | null) {
-  if (!prefix) return undefined // undefined = không update field này
-  const old = oldCond?.trim()
-  if (!old) return prefix
-  if (old.startsWith(prefix)) return old // đã ghép rồi (trả đi trả lại) → khỏi nhân đôi
-  return `${prefix} · ${old}`
-}
-
-/** Nhãn hiển thị: chữ tự do trước, A/B/C chỉ là dự phòng cho máy cũ */
-function displayCondition(condition: string | null, grade: string) {
-  return condition?.trim() || `Loại ${grade}`
+/** Ghép ghi chú mới vào ghi chú cũ — KHÔNG ghi đè, không mất dữ liệu */
+function appendNote(oldNote: string | null, trace: string) {
+  const old = oldNote?.trim()
+  return old ? `${old} · ${trace}` : trace
 }
 
 /* ==========================================================================
@@ -89,15 +86,16 @@ export async function findOrderForReturn(keyword: string) {
   const q = keyword.trim()
   if (q.length < 3) return { error: "Nhập mã đơn hoặc IMEI" }
 
-  const digits = q.replace(/\D/g, "")
+  // 🆕 định danh IMEI/Serial (chữ+số) để quét serial được, không chỉ 15 số
+  const ident = q.toUpperCase().replace(/[^A-Z0-9]/g, "")
 
   const order = await db.order.findFirst({
     where: {
       type: "SALE",
       OR: [
         { code: { equals: q, mode: "insensitive" } },
-        ...(digits.length === 15
-          ? [{ items: { some: { unit: { imei: digits } } } }]
+        ...(ident.length >= 6
+          ? [{ items: { some: { unit: { imei: ident } } } }]
           : []),
       ],
     },
@@ -113,9 +111,8 @@ export async function findOrderForReturn(keyword: string) {
               id: true,
               imei: true,
               status: true,
-              qualityGrade: true,
-              condition: true, // 🆕
-              note: true, // 🆕
+              condition: true,
+              note: true,
             },
           },
         },
@@ -157,12 +154,9 @@ export async function findOrderForReturn(keyword: string) {
         hasImei: true,
         unitId: it.unitId,
         imei: it.unit?.imei ?? "",
-        qualityGrade: it.unit?.qualityGrade ?? "A",
-        condition: it.unit?.condition ?? null, // 🆕
-        conditionLabel: displayCondition(
-          it.unit?.condition ?? null,
-          it.unit?.qualityGrade ?? "A"
-        ), // 🆕 nhân viên đối chiếu máy khách mang tới với tình trạng lúc bán
+        condition: it.unit?.condition ?? null,
+        // Nhân viên đối chiếu máy khách mang tới với tình trạng lúc bán
+        conditionLabel: it.unit?.condition?.trim() || "Chưa ghi tình trạng",
         soldPrice: it.price,
         qty: 1,
         maxQty: 1,
@@ -186,9 +180,8 @@ export async function findOrderForReturn(keyword: string) {
       hasImei: false,
       unitId: null,
       imei: "",
-      qualityGrade: "A",
-      condition: null, // 🆕
-      conditionLabel: "", // 🆕 phụ kiện không có tình trạng máy
+      condition: null,
+      conditionLabel: "", // phụ kiện không có tình trạng máy
       soldPrice: it.price,
       qty: it.qty,
       maxQty: left,
@@ -303,13 +296,13 @@ export async function createReturn(data: {
           .filter((i) => i.unitId)
           .map((i) => i.unitId as string)
 
-        // 🆕 lấy kèm condition cũ để GHÉP, không ghi đè
-        const oldCondMap = new Map<string, string | null>()
+        // Lấy note cũ để GHÉP (không đè) — condition thì KHÔNG đụng tới
+        const oldNoteMap = new Map<string, string | null>()
 
         if (retUnitIds.length > 0) {
           const units = await tx.productUnit.findMany({
             where: { id: { in: retUnitIds } },
-            select: { id: true, imei: true, status: true, condition: true },
+            select: { id: true, imei: true, status: true, note: true },
           })
           if (units.length !== retUnitIds.length) {
             throw new Error("Một số máy không tồn tại trong hệ thống")
@@ -320,7 +313,7 @@ export async function createReturn(data: {
                 `Máy ${u.imei} đang ở trạng thái ${u.status}, không trả được`
               )
             }
-            oldCondMap.set(u.id, u.condition)
+            oldNoteMap.set(u.id, u.note)
           }
         }
 
@@ -330,10 +323,9 @@ export async function createReturn(data: {
 
           if (it.unitId) {
             // --- Hàng IMEI: máy về kho CN của nhân viên đang làm ---
-            const newCond = mergeCondition(
-              oldCondMap.get(it.unitId) ?? null,
-              m.prefix
-            )
+            // ⚠️ KHÔNG đụng vào `condition` — máy giữ nguyên tình trạng lúc nhập.
+            //    Dấu vết trả hàng nằm ở `note` + đơn RETURN + sổ kho.
+            const trace = `[Trả về từ đơn ${refOrder.code}] ${data.reason.trim()}`
 
             await tx.productUnit.update({
               where: { id: it.unitId },
@@ -341,9 +333,7 @@ export async function createReturn(data: {
                 status: m.status,
                 branchId: data.branchId,
                 soldDate: null,
-                // 🆕 chỉ động vào condition khi có dấu vết cần ghép (RESELL/BROKEN)
-                ...(newCond !== undefined ? { condition: newCond } : {}),
-                note: `Trả về từ đơn ${refOrder.code} · ${data.reason.trim()}`,
+                note: appendNote(oldNoteMap.get(it.unitId) ?? null, trace),
               },
             })
           } else {
@@ -384,7 +374,7 @@ export async function createReturn(data: {
           })),
         })
 
-        return { ret, refCode: refOrder.code }
+        return { ret, refCode: refOrder.code, customerId: refOrder.customerId }
       },
       {
         // ⏱️ Vercel + Supabase pooler: mỗi query ~200-300ms (local chỉ ~5ms).
@@ -403,6 +393,31 @@ export async function createReturn(data: {
         data.items.length
       } món · Hoàn ${totalRefund.toLocaleString("vi-VN")}đ · Lý do: ${data.reason.trim()}`,
     })
+
+    // 🔴 SỬA 20/07 — TÍNH LẠI CHỈ SỐ KHÁCH SAU KHI TRẢ HÀNG / ĐỔI MÁY.
+    //    Bản cũ không gọi hàm này: khách trả máy 20 triệu mà hồ sơ vẫn ghi
+    //    đã chi 20 triệu → sai phân khúc, và sẽ thành lỗ moi điểm khi chạy
+    //    chương trình tích điểm.
+    if (result.customerId) await recalcCustomerStats(result.customerId)
+
+    /* 🆕 THU HỒI ĐIỂM THEO TỶ LỆ TIỀN ĐÃ HOÀN.
+     * Trả 1 trong 2 máy thì chỉ thu hồi một nửa số điểm của đơn đó — công
+     * bằng với khách, và không để lọt điểm của phần hàng đã trả lại. */
+    try {
+      const goc = await db.order.findUnique({
+        where: { id: data.refOrderId },
+        select: { total: true },
+      })
+      if (goc && goc.total > 0) {
+        await revokePointsForOrder(
+          data.refOrderId,
+          `Trả hàng: ${data.reason.trim()}`,
+          totalRefund / goc.total
+        )
+      }
+    } catch (e) {
+      console.error("Thu hồi điểm khi trả hàng lỗi:", e)
+    }
 
     revalidatePath("/returns")
     revalidatePath("/orders")
@@ -519,13 +534,13 @@ export async function createExchange(data: {
           .filter((i) => i.unitId)
           .map((i) => i.unitId as string)
 
-        // 🆕 lấy kèm condition cũ để GHÉP, không ghi đè
-        const oldCondMap = new Map<string, string | null>()
+        // Lấy note cũ để GHÉP (không đè) — condition thì KHÔNG đụng tới
+        const oldNoteMap = new Map<string, string | null>()
 
         if (oldUnitIds.length > 0) {
           const oldUnits = await tx.productUnit.findMany({
             where: { id: { in: oldUnitIds } },
-            select: { id: true, imei: true, status: true, condition: true },
+            select: { id: true, imei: true, status: true, note: true },
           })
           if (oldUnits.length !== oldUnitIds.length) {
             throw new Error("Một số máy cũ không tồn tại")
@@ -536,7 +551,7 @@ export async function createExchange(data: {
                 `Máy ${u.imei} đang ở trạng thái ${u.status}, không trả được`
               )
             }
-            oldCondMap.set(u.id, u.condition)
+            oldNoteMap.set(u.id, u.note)
           }
         }
 
@@ -544,10 +559,8 @@ export async function createExchange(data: {
           const m = mapCondition(it.condition)
 
           if (it.unitId) {
-            const newCond = mergeCondition(
-              oldCondMap.get(it.unitId) ?? null,
-              m.prefix
-            )
+            // ⚠️ KHÔNG đụng vào `condition` — máy giữ nguyên tình trạng lúc nhập.
+            const trace = `[Đổi máy — trả về từ đơn ${refOrder.code}] ${data.reason.trim()}`
 
             await tx.productUnit.update({
               where: { id: it.unitId },
@@ -555,8 +568,7 @@ export async function createExchange(data: {
                 status: m.status,
                 branchId: data.branchId,
                 soldDate: null,
-                ...(newCond !== undefined ? { condition: newCond } : {}),
-                note: `Đổi máy — trả về từ đơn ${refOrder.code} · ${data.reason.trim()}`,
+                note: appendNote(oldNoteMap.get(it.unitId) ?? null, trace),
               },
             })
           } else {
@@ -680,15 +692,22 @@ export async function createExchange(data: {
         }
 
         for (const it of data.newItems.filter((i) => !i.unitId)) {
-          await tx.branchStock.update({
+          /* 🔴 VÁ 21/07 — chặn tồn âm, giống luồng bán hàng.
+           * decrement vô điều kiện thì đổi máy kèm phụ kiện lúc hết hàng sẽ
+           * đẩy tồn xuống số âm mà không ai biết. */
+          const dec = await tx.branchStock.updateMany({
             where: {
-              productId_branchId: {
-                productId: it.productId,
-                branchId: data.branchId,
-              },
+              productId: it.productId,
+              branchId: data.branchId,
+              qty: { gte: it.qty },
             },
             data: { qty: { decrement: it.qty } },
           })
+          if (dec.count === 0) {
+            throw new Error(
+              "Phụ kiện trong đơn đổi không đủ tồn ở chi nhánh này — kiểm tra lại kho."
+            )
+          }
           await tx.product.update({
             where: { id: it.productId },
             data: { stockQty: { decrement: it.qty } },
@@ -708,7 +727,7 @@ export async function createExchange(data: {
           })),
         })
 
-        return { ret, sale, refCode: refOrder.code }
+        return { ret, sale, refCode: refOrder.code, customerId: refOrder.customerId }
       },
       {
         // ⏱️ createExchange là nghiệp vụ NẶNG NHẤT (trả máy cũ + bán máy mới).
@@ -731,6 +750,31 @@ export async function createExchange(data: {
           : "Shop hoàn " + Math.abs(balance).toLocaleString("vi-VN") + "đ"
       } · Lý do: ${data.reason.trim()}`,
     })
+
+    // 🔴 SỬA 20/07 — TÍNH LẠI CHỈ SỐ KHÁCH SAU KHI TRẢ HÀNG / ĐỔI MÁY.
+    //    Bản cũ không gọi hàm này: khách trả máy 20 triệu mà hồ sơ vẫn ghi
+    //    đã chi 20 triệu → sai phân khúc, và sẽ thành lỗ moi điểm khi chạy
+    //    chương trình tích điểm.
+    if (result.customerId) await recalcCustomerStats(result.customerId)
+
+    /* 🆕 THU HỒI ĐIỂM THEO TỶ LỆ TIỀN ĐÃ HOÀN.
+     * Trả 1 trong 2 máy thì chỉ thu hồi một nửa số điểm của đơn đó — công
+     * bằng với khách, và không để lọt điểm của phần hàng đã trả lại. */
+    try {
+      const goc = await db.order.findUnique({
+        where: { id: data.refOrderId },
+        select: { total: true },
+      })
+      if (goc && goc.total > 0) {
+        await revokePointsForOrder(
+          data.refOrderId,
+          `Trả hàng: ${data.reason.trim()}`,
+          totalRefund / goc.total
+        )
+      }
+    } catch (e) {
+      console.error("Thu hồi điểm khi trả hàng lỗi:", e)
+    }
 
     revalidatePath("/returns")
     revalidatePath("/orders")
@@ -774,9 +818,12 @@ export async function getReturnsList(params?: { query?: string }) {
             OR: [
               { code: { contains: q, mode: "insensitive" as const } },
               {
-                customer: {
-                  name: { contains: q, mode: "insensitive" as const },
-                },
+                AND: q
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .map((w: string) => ({
+                    customer: { name: { contains: w, mode: "insensitive" as const } },
+                  })),
               },
               { customer: { phone: { contains: q.replace(/\D/g, "") } } },
             ],

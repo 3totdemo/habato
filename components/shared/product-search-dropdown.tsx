@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react"
 import { useSession } from "next-auth/react"
-import { searchProductsInStock } from "@/actions/product"
+import { searchProductsInStock, findStockElsewhere } from "@/actions/product"
 import { formatVND, formatIMEI } from "@/lib/utils"
 import { Package, MapPin, X, ChevronRight, Plus } from "lucide-react"
 
@@ -13,18 +13,25 @@ import { Package, MapPin, X, ChevronRight, Plus } from "lucide-react"
  * - Debounce 250ms
  * - Đóng khi bấm ra ngoài hoặc ESC
  *
- * 🔄 CẬP NHẬT 12/07/2026 — bỏ phân hạng A/B/C
- *    Mỗi máy mang theo `condition` (chữ tự do người nhập gõ).
- *    Level 2 hiển thị nguyên câu đó thay cho "Loại A".
- *    Máy cũ chưa có condition → tự lùi về nhãn A/B/C như trước.
+ * 🔄 CẬP NHẬT 14/07/2026 — GỠ BỎ HOÀN TOÀN A/B/C
+ *    Mỗi máy chỉ còn `condition` — chữ tự do do người nhập chọn từ 6 nút
+ *    ("Zin All · HT 98-99%", "Đã thay pin", "Báo LKCH"...).
+ *    Không còn lớp dự phòng "Loại A/B/C".
+ *
+ *    ⚠️ FILE NÀY LÀ MỘT CẶP VỚI pos-client.tsx.
+ *       onSelectUnit ở đây phải khớp CHÍNH XÁC với addUnitToCart bên đó.
+ *       Sửa lẻ một bên = TypeScript đỏ ngay.
  */
 
 type Unit = {
   id: string
   imei: string
   costPrice: number
-  qualityGrade: string
-  condition?: string | null // 🆕 tình trạng chữ tự do
+  /** 🆕 Giá bán RIÊNG máy này (null = dùng giá chung của model) */
+  salePrice?: number | null
+  /** 🆕 Giá bán THỰC TẾ đã tính sẵn ở máy chủ: riêng > chung */
+  effectivePrice?: number
+  condition?: string | null // tình trạng chữ tự do — nguồn sự thật DUY NHẤT
   branchId: string
   branch: { name: string }
 }
@@ -49,8 +56,7 @@ type Props = {
     productName: string
     salePrice: number
     marketPrice: number | null
-    qualityGrade?: string | null // ⚠️ nới lỏng — KHÔNG còn ép "A" | "B" | "C"
-    condition?: string | null // 🆕
+    condition?: string | null
   }) => void
   onSelectAccessory: (accessory: {
     productId: string
@@ -63,9 +69,9 @@ type Props = {
   branchId?: string
 }
 
-/** Quy tắc vàng: chữ tự do trước, A/B/C chỉ là dự phòng */
+/** Máy nhập trước 14/07/2026 chưa có condition → hiện nhắc nhở, không bịa */
 function conditionLabel(u: Unit) {
-  return u.condition?.trim() || `Loại ${u.qualityGrade}`
+  return u.condition?.trim() || "Chưa ghi tình trạng"
 }
 
 export function ProductSearchDropdown({
@@ -76,6 +82,10 @@ export function ProductSearchDropdown({
   branchId,
 }: Props) {
   const [results, setResults] = useState<ProductResult[]>([])
+  // VÁ 1 — hàng khớp tên nhưng nằm ở chi nhánh khác
+  const [elsewhere, setElsewhere] = useState<
+    { name: string; branchName: string; qty: number }[]
+  >([])
   const [selectedProduct, setSelectedProduct] = useState<ProductResult | null>(null)
   const [loading, setLoading] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -88,12 +98,19 @@ export function ProductSearchDropdown({
   useEffect(() => {
     if (query.length < 2) {
       setResults([])
+      setElsewhere([])
       return
     }
     setLoading(true)
     const timer = setTimeout(async () => {
       const result = await searchProductsInStock(query, branchId)
-      setResults(result.products as ProductResult[])
+      const rows = result.products as ProductResult[]
+      setResults(rows)
+      setElsewhere(
+        rows.length === 0 && branchId
+          ? await findStockElsewhere(query, branchId)
+          : []
+      )
       setLoading(false)
     }, 250)
     return () => clearTimeout(timer)
@@ -155,12 +172,32 @@ export function ProductSearchDropdown({
 
       {/* Empty */}
       {!loading && results.length === 0 && !selectedProduct && (
-        <div className="p-6 text-center text-muted-foreground">
+        <div className="p-5 text-center text-muted-foreground">
           <Package className="mx-auto mb-2 h-6 w-6 opacity-40" />
-          <p className="text-sm">Không tìm thấy sản phẩm nào còn kho.</p>
-          <p className="mt-1 text-xs">
-            Thử gõ tên khác hoặc scan trực tiếp IMEI (15 số).
-          </p>
+          <p className="text-sm">Không có hàng này ở chi nhánh bạn đang đứng.</p>
+
+          {elsewhere.length > 0 ? (
+            <div className="mt-3 rounded-md border-2 border-amber-300 bg-amber-50 p-3 text-left">
+              <p className="text-xs font-bold text-amber-900">
+                📍 Nhưng chi nhánh khác đang có:
+              </p>
+              <ul className="mt-1.5 space-y-1">
+                {elsewhere.map((e, i) => (
+                  <li key={i} className="text-xs text-amber-900">
+                    <span className="font-semibold">{e.name}</span> — {e.qty} cái tại{" "}
+                    <span className="font-bold">{e.branchName}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-[11px] text-amber-800">
+                Muốn bán: đổi chi nhánh ở đáy sidebar, hoặc vào Kho → Chuyển kho.
+              </p>
+            </div>
+          ) : (
+            <p className="mt-1 text-xs">
+              Thử gõ tên khác hoặc quét trực tiếp IMEI (15 số).
+            </p>
+          )}
         </div>
       )}
 
@@ -182,10 +219,10 @@ export function ProductSearchDropdown({
                         productId: p.id,
                         imei: u.imei,
                         productName: p.name,
-                        salePrice: p.salePrice,
+                        // 🆕 giá riêng của máy, chưa đặt thì lấy giá chung
+                        salePrice: u.effectivePrice ?? u.salePrice ?? p.salePrice,
                         marketPrice: p.marketPrice,
-                        qualityGrade: u.qualityGrade,
-                        condition: u.condition ?? null, // 🆕 mang tình trạng vào giỏ
+                        condition: u.condition ?? null, // mang tình trạng vào giỏ
                       })
                       onClose()
                     } else {
@@ -277,10 +314,11 @@ export function ProductSearchDropdown({
                     productId: selectedProduct.id,
                     imei: u.imei,
                     productName: selectedProduct.name,
-                    salePrice: selectedProduct.salePrice,
+                    // 🆕 giá riêng của máy, chưa đặt thì lấy giá chung
+                    salePrice:
+                      u.effectivePrice ?? u.salePrice ?? selectedProduct.salePrice,
                     marketPrice: selectedProduct.marketPrice,
-                    qualityGrade: u.qualityGrade,
-                    condition: u.condition ?? null, // 🆕 mang tình trạng vào giỏ
+                    condition: u.condition ?? null, // mang tình trạng vào giỏ
                   })
                   onClose()
                 }}
@@ -289,7 +327,25 @@ export function ProductSearchDropdown({
                 <div className="min-w-0 flex-1">
                   <p className="font-mono text-sm">{formatIMEI(u.imei)}</p>
 
-                  {/* 🆕 TÌNH TRẠNG MÁY — nguyên câu người nhập gõ.
+                  {/* 🆕 GIÁ BÁN CỦA CHÍNH MÁY NÀY — máy cũ mỗi con một giá */}
+                  <p className="mt-0.5 text-sm font-bold tabular text-primary">
+                    {formatVND(
+                      u.effectivePrice ?? u.salePrice ?? selectedProduct.salePrice
+                    )}
+                    {u.salePrice != null &&
+                      u.salePrice !== selectedProduct.salePrice && (
+                        <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                          giá riêng
+                        </span>
+                      )}
+                    {(u.effectivePrice ?? u.salePrice ?? selectedProduct.salePrice) <= 0 && (
+                      <span className="ml-1.5 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
+                        chưa đặt giá
+                      </span>
+                    )}
+                  </p>
+
+                  {/* TÌNH TRẠNG MÁY — nguyên câu người nhập chọn/gõ.
                       Đây là thứ nhân viên đọc cho khách khi chọn máy nào để bán. */}
                   <p className="mt-1 rounded bg-secondary px-2 py-1 text-xs leading-snug text-foreground">
                     {conditionLabel(u)}

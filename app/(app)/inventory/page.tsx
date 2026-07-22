@@ -26,6 +26,8 @@ export default async function InventoryPage() {
   const canSeeCost = ["OWNER", "ADMIN", "MANAGER", "ACCOUNTING"].includes(role)
   // Ai được điều chuyển kho
   const canTransfer = ["OWNER", "ADMIN", "MANAGER", "WAREHOUSE"].includes(role)
+  // 🆕 Huỷ máy nhập nhầm — xoá hẳn dòng máy, nên chặt hơn chuyển kho
+  const canVoid = ["OWNER", "ADMIN", "MANAGER"].includes(role)
 
   const [inventory, branches, slowMoving] = await Promise.all([
     getInventoryByBranch(),      // không truyền branchId = lấy tất cả CN
@@ -40,6 +42,7 @@ export default async function InventoryPage() {
       slowMoving={slowMoving}
       canSeeCost={canSeeCost}
       canTransfer={canTransfer}
+      canVoid={canVoid}
     />
   )
 }

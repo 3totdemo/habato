@@ -2,7 +2,7 @@
 
 import { db } from "@/lib/db"
 import { auth } from "@/auth"
-import { generateOrderCode } from "@/lib/utils"
+import { generateOrderCode, formatDate } from "@/lib/utils"
 import { revalidatePath } from "next/cache"
 import { logAction } from "@/actions/audit"
 import { getScopedBranchIds } from "@/actions/branch"
@@ -183,13 +183,31 @@ export async function collectPayment(data: {
         })
         if (!c) throw new Error("Không tìm thấy khách hàng")
 
-        // Các đơn còn nợ (KHÔNG tính FINANCE — cty tài chính trả, không phải khách)
+        /* CÁC ĐƠN CÒN NỢ
+         *
+         * 🔴 SỬA 21/07/2026 — TRƯỚC ĐÂY LOẠI HẲN NỢ CÔNG TY TÀI CHÍNH.
+         *
+         *   Ý ban đầu đúng: khách mua trả góp qua Home Credit / Mirae Asset thì
+         *   KHÁCH KHÔNG NỢ SHOP — công ty tài chính mới là bên phải trả. Nên
+         *   khi thu nợ CHUNG cho một khách, không được gom đơn FINANCE vào.
+         *
+         *   NHƯNG shop VẪN ĐANG ĐỢI công ty tài chính giải ngân, và đó là tiền
+         *   thật phải theo dõi. Trang Nợ khách vẫn hiện những đơn đó kèm nút
+         *   thu tiền — bấm vào thì báo "Khách này không còn khoản nợ nào",
+         *   tiền không vào đâu cả.
+         *
+         *   CÁCH SỬA: thu CHUNG cho khách thì vẫn bỏ qua FINANCE như cũ.
+         *   Nhưng khi CHỈ ĐÍCH DANH MỘT ĐƠN (có orderId) thì cho phép — đó
+         *   chính là lúc ghi nhận công ty tài chính đã giải ngân.
+         */
         const debtOrders = await tx.order.findMany({
           where: {
             customerId: data.customerId,
             type: "SALE",
             cancelledAt: null,
-            debtType: { in: ["CREDIT", "INSTALLMENT"] },
+            debtType: data.orderId
+              ? { in: ["CREDIT", "INSTALLMENT", "FINANCE"] }
+              : { in: ["CREDIT", "INSTALLMENT"] },
             ...(data.orderId ? { id: data.orderId } : {}),
           },
           orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }], // trả đơn CŨ NHẤT trước
@@ -199,12 +217,19 @@ export async function collectPayment(data: {
             total: true,
             paidAmount: true,
             dueDate: true,
+            debtType: true,
+            financeCompany: true,
           },
         })
 
         const open = debtOrders.filter((o) => o.total - o.paidAmount > 0)
         if (open.length === 0) {
-          throw new Error("Khách này không còn khoản nợ nào")
+          // Nói rõ vì sao, thay vì câu chung chung khó hiểu
+          throw new Error(
+            data.orderId
+              ? "Đơn này đã thu đủ tiền rồi"
+              : "Khách này không còn khoản nợ nào (đơn trả góp qua công ty tài chính phải thu riêng từng đơn)"
+          )
         }
 
         const totalDebt = open.reduce(
@@ -249,7 +274,17 @@ export async function collectPayment(data: {
             amount: data.amount,
             method: data.method || "CASH",
             staffId,
-            note: data.note?.trim() || null,
+            /* 🆕 Đơn trả góp thì ghi rõ đây là GIẢI NGÂN từ công ty tài
+             * chính, không phải khách trả — đọc sổ sau này khỏi hiểu nhầm. */
+            note:
+              open[0].debtType === "FINANCE"
+                ? [
+                    `Giải ngân từ ${open[0].financeCompany ?? "công ty tài chính"}`,
+                    data.note?.trim(),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
+                : data.note?.trim() || null,
           },
         })
 
@@ -523,7 +558,7 @@ export async function updateDebtDueDate(
     targetType: "Order",
     targetId: orderId,
     detail: `Gia hạn nợ đơn ${o.code} → ${
-      dueDate ? new Date(dueDate).toLocaleDateString("vi-VN") : "không hạn"
+      dueDate ?formatDate(new Date(dueDate)) : "không hạn"
     } · Lý do: ${reason.trim()}`,
   })
 

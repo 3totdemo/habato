@@ -26,7 +26,7 @@ export default async function ReturnsPage() {
 
   if (!currentBranch) {
     return (
-      <div className="p-6">
+      <div className="p-4 md:p-6">
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-6 text-amber-900">
           <p className="font-semibold">Chưa được gán chi nhánh</p>
           <p className="mt-1 text-sm">

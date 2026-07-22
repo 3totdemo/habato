@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input"
 import { cn, formatVND } from "@/lib/utils"
 import { ExportExcelButton } from "@/components/shared/export-excel-button"
 import { SEGMENT_META } from "@/lib/customer-segment"
+import { DateRangeFilter } from "@/components/shared/date-range-filter"
+import { MobileList, MobileCard } from "@/components/shared/mobile-ui"
 import {
   Users,
   Plus,
@@ -42,6 +44,8 @@ type SearchParams = {
   segment?: string
   incomplete?: string
   page?: string
+  from?: string
+  to?: string
 }
 
 export default async function CustomersPage({
@@ -56,6 +60,8 @@ export default async function CustomersPage({
       q: searchParams.q,
       segment: searchParams.segment,
       incompleteOnly: searchParams.incomplete === "1",
+      from: searchParams.from,
+      to: searchParams.to,
       page,
     }),
     getCustomerStats(),
@@ -73,6 +79,8 @@ export default async function CustomersPage({
   const goodProfiles = stats?.goodProfiles ?? 0
   const goodRate = stats?.goodRate ?? 0
   const totalRevenue = stats?.totalRevenue ?? 0
+  // 🔒 CSKH · SALES · KHO: xem được danh sách để chăm sóc, KHÔNG xem tiền
+  const canSeeMoney = stats?.canSeeMoney ?? false
 
   const buildHref = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams()
@@ -95,7 +103,7 @@ export default async function CustomersPage({
   const incompleteOn = searchParams.incomplete === "1"
 
   return (
-    <div className="p-6">
+    <div className="p-4 md:p-6">
       {/* ===== HEADER ===== */}
       <div className="mb-6 flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -111,7 +119,7 @@ export default async function CustomersPage({
         </div>
 
         <div className="flex items-center gap-2">
-          <ExportExcelButton type="customers" />
+          {canSeeMoney && <ExportExcelButton type="customers" />}
           <Button asChild size="lg">
             <Link href="/customers/new">
               <Plus className="mr-1 h-4 w-4" /> Thêm khách hàng
@@ -127,9 +135,11 @@ export default async function CustomersPage({
           <p className="mt-1 text-2xl font-bold tabular">
             {total.toLocaleString("vi-VN")}
           </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {formatVND(totalRevenue)} doanh thu
-          </p>
+          {canSeeMoney && (
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {formatVND(totalRevenue)} doanh thu
+            </p>
+          )}
         </Card>
 
         <Card className="border-amber-300 bg-amber-50/60 p-4">
@@ -234,6 +244,8 @@ export default async function CustomersPage({
       </div>
 
       {/* ===== TÌM KIẾM ===== */}
+      <DateRangeFilter />
+
       <form method="GET" className="mb-3 flex gap-2">
         {activeSeg && <input type="hidden" name="segment" value={activeSeg} />}
         {incompleteOn && <input type="hidden" name="incomplete" value="1" />}
@@ -272,15 +284,104 @@ export default async function CustomersPage({
         {data.totalPages}
       </p>
 
-      {/* ===== BẢNG ===== */}
-      <Card className="overflow-hidden">
+      {/* 📱 ĐIỆN THOẠI — thẻ dọc */}
+      <MobileList
+        empty={
+          <div className="rounded-xl border p-8 text-center text-muted-foreground">
+            <Users className="mx-auto mb-2 h-8 w-8 opacity-40" />
+            <p className="text-sm">Không tìm thấy khách nào</p>
+          </div>
+        }
+      >
+        {customers.map((c) => {
+          const meta =
+            SEGMENT_META[c.segment as keyof typeof SEGMENT_META] ??
+            SEGMENT_META.NEW
+          const weak = c.profileScore < 75
+          return (
+            <MobileCard
+              key={c.id}
+              href={`/customers/${c.id}`}
+              accent={weak ? "border-l-amber-400" : "border-l-emerald-500"}
+              title={c.name || "(chưa có tên)"}
+              subtitle={c.phone}
+              right={
+                canSeeMoney ? (
+                  <>
+                    <span className="text-sm font-bold tabular text-primary">
+                      {formatVND(c.totalSpent)}
+                    </span>
+                    <p className="text-[11px] text-muted-foreground">
+                      {c.orderCount} đơn
+                    </p>
+                  </>
+                ) : (
+                  <span className="text-sm font-bold tabular">
+                    {c.orderCount}
+                    <span className="ml-1 text-[11px] font-normal text-muted-foreground">
+                      đơn
+                    </span>
+                  </span>
+                )
+              }
+              badges={
+                <>
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-[10px] font-bold",
+                      meta.bg,
+                      meta.color
+                    )}
+                  >
+                    {meta.label}
+                  </span>
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-[10px] font-bold",
+                      weak
+                        ? "bg-red-100 text-red-700"
+                        : "bg-emerald-100 text-emerald-700"
+                    )}
+                  >
+                    Hồ sơ {c.profileScore}%
+                  </span>
+                  {(c as any).points > 0 && (
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                      🎁 {(c as any).points} điểm
+                    </span>
+                  )}
+                </>
+              }
+              meta={
+                c.lastOrderAt ? (
+                  <>
+                    Mua gần nhất:{" "}
+                    {c.lastOrderAt.toLocaleDateString("vi-VN", {
+                      timeZone: "Asia/Ho_Chi_Minh",
+                    })}
+                  </>
+                ) : (
+                  <span className="text-amber-700">Chưa mua lần nào</span>
+                )
+              }
+            />
+          )
+        })}
+      </MobileList>
+
+      {/* 💻 MÁY TÍNH — bảng đầy đủ */}
+      <Card className="hidden overflow-hidden md:block">
+        <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-secondary/50 text-left text-xs uppercase text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Khách hàng</th>
               <th className="px-4 py-3 font-medium">Liên hệ</th>
               <th className="px-4 py-3 text-right font-medium">Số đơn</th>
-              <th className="px-4 py-3 text-right font-medium">Tổng chi</th>
+              <th className="px-4 py-3 text-right font-medium">Điểm</th>
+              {canSeeMoney && (
+                <th className="px-4 py-3 text-right font-medium">Tổng chi</th>
+              )}
               <th className="px-4 py-3 font-medium">Mua gần nhất</th>
               <th className="px-4 py-3 text-center font-medium">Hồ sơ</th>
               <th className="px-4 py-3" />
@@ -289,7 +390,7 @@ export default async function CustomersPage({
           <tbody>
             {customers.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">
+                <td colSpan={canSeeMoney ? 8 : 7} className="px-4 py-12 text-center text-muted-foreground">
                   <Users className="mx-auto mb-2 h-8 w-8 opacity-40" />
                   <p>
                     {searchParams.q
@@ -349,7 +450,7 @@ export default async function CustomersPage({
                       <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
                         <Cake className="h-3 w-3" />
                         {c.birthday ? (
-                          c.birthday.toLocaleDateString("vi-VN")
+                          c.birthday.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
                         ) : c.birthdayRefused ? (
                           <span className="italic">khách không cho</span>
                         ) : (
@@ -362,14 +463,27 @@ export default async function CustomersPage({
                       {c.orderCount}
                     </td>
 
-                    <td className="px-4 py-3 text-right font-semibold tabular text-primary">
-                      {formatVND(c.totalSpent)}
+                    {/* 🆕 ĐIỂM THƯỞNG */}
+                    <td className="px-4 py-3 text-right">
+                      {(c as any).points > 0 ? (
+                        <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold tabular text-amber-900">
+                          {(c as any).points}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
                     </td>
+
+                    {canSeeMoney && (
+                      <td className="px-4 py-3 text-right font-semibold tabular text-primary">
+                        {formatVND(c.totalSpent)}
+                      </td>
+                    )}
 
                     <td className="px-4 py-3 text-xs tabular">
                       {c.lastOrderAt ? (
                         <>
-                          <p>{c.lastOrderAt.toLocaleDateString("vi-VN")}</p>
+                          <p>{c.lastOrderAt.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</p>
                           <p
                             className={cn(
                               "mt-0.5",
@@ -425,6 +539,7 @@ export default async function CustomersPage({
             )}
           </tbody>
         </table>
+        </div>
       </Card>
 
       {/* ===== PHÂN TRANG ===== */}

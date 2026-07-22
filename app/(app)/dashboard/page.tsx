@@ -1,4 +1,7 @@
 import Link from "next/link"
+import { getHoldingSummary } from "@/actions/bill-collection"
+import { HOLD_ALERT_DAYS } from "@/lib/bill-collection-meta"
+import { startOfDayVN, endOfDayVN } from "@/lib/date-range"
 import {
   getSalesReport,
   getTopProducts,
@@ -34,10 +37,13 @@ export const dynamic = "force-dynamic"
 export default async function DashboardPage() {
   const now = new Date()
 
-  const startToday = new Date(now)
-  startToday.setHours(0, 0, 0, 0)
-  const endToday = new Date(now)
-  endToday.setHours(23, 59, 59, 999)
+  /* 🔴 SỬA 21/07 — CẮT NGÀY THEO GIỜ VIỆT NAM.
+   * Bản cũ dùng setHours() = cắt theo giờ MÁY CHỦ (Vercel chạy UTC), nên
+   * "hôm nay" bắt đầu lúc 7h sáng giờ VN. Chủ shop mở Tổng quan lúc 6h sáng
+   * thấy ô "Doanh thu hôm nay" vẫn là số của hôm qua. */
+  const thuHo = await getHoldingSummary() // 🆕 thu hộ chưa nộp
+  const startToday = startOfDayVN(now)
+  const endToday = endOfDayVN(now)
 
   const startYesterday = new Date(startToday)
   startYesterday.setDate(startYesterday.getDate() - 1)
@@ -82,18 +88,50 @@ export default async function DashboardPage() {
   const cashWarning = cash.revenue > 0 && cash.cashRate < 80
 
   return (
-    <div className="p-6">
+    <div className="p-4 md:p-6">
       {/* KHÁCH NỢ MÌNH — tiền ở ngoài đường, quên là mất trắng. Đứng TRÊN. */}
       <CustomerDebtBanner />
 
       {/* MÌNH NỢ NCC — tiền vẫn trong két, NCC sẽ gọi nhắc. Đứng dưới. */}
       <DebtAlertBanner />
 
+      {/* 🆕 THU HỘ CHƯA NỘP — tiền của công ty tài chính đang nằm trong két.
+          Để lâu là khách bị tính trễ hạn, và đây là khoảng hở dễ thất thoát
+          nhất của cả quy trình. */}
+      {thuHo && thuHo.tong > 0 && (
+        <Link
+          href="/thu-ho?status=HOLDING"
+          className={`mb-4 flex flex-wrap items-center gap-2 rounded-lg border-2 px-4 py-3 transition hover:opacity-90 ${
+            thuHo.quaHan > 0
+              ? "border-red-400 bg-red-50"
+              : "border-violet-300 bg-violet-50"
+          }`}
+        >
+          <span className={thuHo.quaHan > 0 ? "text-red-700" : "text-violet-700"}>
+            {thuHo.quaHan > 0 ? "⚠" : "💰"}
+          </span>
+          <span className="text-sm">
+            Đang giữ hộ{" "}
+            <b className={thuHo.quaHan > 0 ? "text-red-800" : "text-violet-900"}>
+              {formatVND(thuHo.tong)}
+            </b>{" "}
+            tiền trả góp của {thuHo.soPhieu} khách — chưa nộp
+            {thuHo.quaHan > 0 && (
+              <b className="text-red-700">
+                {" "}· {thuHo.quaHan} phiếu quá {HOLD_ALERT_DAYS} ngày
+              </b>
+            )}
+          </span>
+          <span className="ml-auto text-xs font-medium underline">Xem →</span>
+        </Link>
+      )}
+
       <div className="mb-6 flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold">Tổng quan</h1>
           <p className="text-sm text-muted-foreground">
             {now.toLocaleDateString("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh", // giờ Việt Nam — máy chủ chạy UTC
               weekday: "long",
               day: "numeric",
               month: "long",
@@ -381,7 +419,7 @@ export default async function DashboardPage() {
               </p>
             </div>
           ) : (
-            <table className="w-full text-sm">
+            <div className="overflow-x-auto"><table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs uppercase text-muted-foreground border-b">
                   <th className="py-2 pr-2">#</th>
@@ -411,7 +449,7 @@ export default async function DashboardPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </Card>
       </div>

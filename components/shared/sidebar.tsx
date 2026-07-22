@@ -7,22 +7,27 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { BranchSwitcher } from "./branch-switcher";
 import { Logo } from "@/components/shared/logo"
-import { Home, ShoppingCart, Receipt, Undo2, Package, PackagePlus, Truck, Users, Wrench, Warehouse, BarChart3, ScrollText, Settings, PhoneCall } from "lucide-react";
+import { Home, ShoppingCart, Receipt, Undo2, Package, PackagePlus, Truck, Users, Wrench, Warehouse, BarChart3, ScrollText, Settings, PhoneCall, Wallet, CalendarClock, HandCoins, Recycle, ClipboardCheck } from "lucide-react";
 
 /**
  * Sidebar chính - lọc menu theo 7 vai trò + đổi chi nhánh
  */
 const menu = [
-  { href: "/dashboard", label: "Tổng quan", icon: Home, roles: ["OWNER", "ADMIN", "MANAGER", "ACCOUNTING"] },
+  { href: "/dashboard", label: "Tổng quan", icon: Home, roles: ["OWNER"] },
   { href: "/pos", label: "Bán hàng", icon: ShoppingCart, roles: ["OWNER", "ADMIN", "MANAGER", "SALES"] },
-  { href: "/orders", label: "Đơn hàng", icon: Receipt, roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "ACCOUNTING"] },
+  { href: "/orders", label: "Đơn hàng", icon: Receipt, roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "ACCOUNTING", "CSKH"] },
   { href: "/returns", label: "Trả hàng", icon: Undo2, roles: ["OWNER", "ADMIN", "MANAGER", "SALES"] },
   { href: "/products", label: "Hàng hoá", icon: Package, roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "CSKH", "ACCOUNTING", "WAREHOUSE"] },
-  { href: "/customers", label: "Khách hàng", icon: Users, roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "CSKH"] },
-  { href: "/warranty", label: "Bảo hành", icon: Wrench, roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "CSKH", "WAREHOUSE"] },
+  { href: "/reservations", label: "Đơn đặt", icon: CalendarClock, roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "CSKH"], },
+  { href: "/thu-ho", label: "Thu hộ trả góp", icon: HandCoins, roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "CSKH", "ACCOUNTING"], },
+  { href: "/thu-cu", label: "Thu máy cũ", icon: Recycle, roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "WAREHOUSE", "ACCOUNTING"], },
+  { href: "/kiem-kho", label: "Kiểm kho", icon: ClipboardCheck, roles: ["OWNER", "ADMIN", "MANAGER", "WAREHOUSE", "ACCOUNTING"], },
+  { href: "/customers", label: "Khách hàng", icon: Users, roles: ["OWNER", "ADMIN", "MANAGER", "CSKH", "SALES"], },
+  { href: "/warranty", label: "3 Tốt Care+", icon: Wrench, roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "CSKH", "WAREHOUSE"] },
   { href: "/inventory", label: "Kho", icon: Warehouse, roles: ["OWNER", "ADMIN", "MANAGER", "WAREHOUSE"] },
   { href: "/purchases", label: "Nhập hàng", icon: PackagePlus, roles: ["OWNER", "ADMIN", "MANAGER", "WAREHOUSE"] },
   { href: "/suppliers", label: "Công nợ NCC", icon: Truck, roles: ["OWNER", "ADMIN", "ACCOUNTING"] },
+  { href: "/debts", label: "Nợ khách", icon: Wallet, roles: ["OWNER", "ADMIN", "MANAGER", "ACCOUNTING", "CSKH"] },
   { href: "/reports/sales", label: "Báo cáo", icon: BarChart3, roles: ["OWNER", "ADMIN", "MANAGER", "ACCOUNTING"] },
   { href: "/audit-log", label: "Nhật ký", icon: ScrollText, roles: ["OWNER", "ADMIN", "MANAGER", "ACCOUNTING"] },
   {
@@ -65,7 +70,7 @@ export function Sidebar({
       <div className="flex h-16 items-center gap-2 border-b px-6">
         <Logo size={36} />
         <div className="flex flex-col leading-tight">
-          <span className="text-sm font-bold">Habato </span>
+          <span className="text-sm font-bold">Di Động 3 Tốt</span>
           <span className="text-[10px] text-muted-foreground">Chất lượng · Giá · Hậu mãi</span>
         </div>
       </div>

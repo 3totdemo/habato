@@ -1,5 +1,6 @@
 "use client"
 import { useState } from "react"
+import { SHOP } from "@/lib/shop-config"
 import { signIn } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -43,7 +44,7 @@ router.refresh()
     <div className="min-h-screen grid place-items-center bg-gradient-to-b from-primary/5 to-background">
       <Card className="w-full max-w-md p-8">
         <div className="mb-6 text-center">
-          <h1 className="text-2xl font-bold">HABATO</h1>
+          <h1 className="text-2xl font-bold">DI ĐỘNG 3 TỐT</h1>
           <p className="text-sm text-muted-foreground">Đăng nhập vào hệ thống</p>
         </div>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -61,7 +62,7 @@ router.refresh()
           </Button>
         </form>
         <p className="mt-4 text-xs text-center text-muted-foreground">
-          Chúc bạn một ngày làm việc hiệu quả và nhiều niềm vui cùng Habato.    
+          Chúc bạn một ngày làm việc hiệu quả và nhiều niềm vui cùng Di Động 3 Tốt.    
         </p>
       </Card>
     </div>

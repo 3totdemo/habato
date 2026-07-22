@@ -16,7 +16,14 @@ export const dynamic = "force-dynamic"
  */
 export default async function NewProductPage() {
   const session = await auth()
-  if (!session?.user || session.user.role !== "OWNER") {
+  const role = (session?.user as any)?.role as string | undefined
+
+  // ⚠️ PHẢI KHỚP với PRODUCT_ROLES trong actions/product.ts.
+  //    Trước đây chỗ này chỉ cho OWNER, trong khi actions cho cả ADMIN + MANAGER.
+  //    → Nút "Thêm sản phẩm" HIỆN RA với ADMIN, bấm vào thì bị đá về /products.
+  //    Hai nguồn sự thật về quyền, lệch nhau. Không ai báo lỗi.
+  const ALLOWED = ["OWNER", "ADMIN", "MANAGER"]
+  if (!session?.user || !ALLOWED.includes(role ?? "")) {
     redirect("/products")
   }
 
@@ -57,7 +64,7 @@ export default async function NewProductPage() {
         </div>
       </div>
 
-      <Card className="p-6">
+      <Card className="p-4 md:p-6">
         <NewProductForm
           categories={categories}
           suppliers={suppliers}

@@ -17,12 +17,12 @@ const HOTLINE_DISPLAY = "0828.17.17.17";
 const HOTLINE_TEL = "0828171717";
 
 export const metadata: Metadata = {
-  title: "Tra cứu IMEI · Kiểm tra bảo hành máy | Habato",
+  title: "Tra cứu IMEI · Kiểm tra bảo hành máy | Di Động 3 Tốt",
   description:
-    "Nhập IMEI để kiểm tra điện thoại có phải mua tại Habato và còn bao nhiêu ngày bảo hành. Miễn phí, không cần đăng nhập.",
+    "Nhập IMEI để kiểm tra điện thoại có phải mua tại Di Động 3 Tốt và còn bao nhiêu ngày bảo hành. Miễn phí, không cần đăng nhập.",
   alternates: { canonical: "/tra-cuu-imei" },
   openGraph: {
-    title: "Tra cứu IMEI Habato",
+    title: "Tra cứu IMEI Di Động 3 Tốt",
     description: "Kiểm tra máy chính hãng và bảo hành trực tuyến.",
     type: "website",
   },
@@ -46,7 +46,7 @@ const faqSchema = {
       name: "Vì sao cần tra cứu IMEI?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Tra cứu IMEI giúp bạn xác thực máy có phải mua tại Habato, đồng thời kiểm tra thời hạn bảo hành còn lại.",
+        text: "Tra cứu IMEI giúp bạn xác thực máy có phải mua tại Di Động 3 Tốt, đồng thời kiểm tra thời hạn bảo hành còn lại.",
       },
     },
     {
@@ -54,7 +54,7 @@ const faqSchema = {
       name: "Máy tôi không hiện kết quả nghĩa là gì?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Nếu tra không có kết quả, có thể máy không phải mua tại Habato, hoặc IMEI nhập sai. Vui lòng kiểm tra lại hoặc gọi hotline 0828.17.17.17.",
+        text: "Nếu tra không có kết quả, có thể máy không phải mua tại Di Động 3 Tốt, hoặc IMEI nhập sai. Vui lòng kiểm tra lại hoặc gọi hotline 0828.17.17.17.",
       },
     },
     {
@@ -62,7 +62,7 @@ const faqSchema = {
       name: "Bảo hành được tính từ ngày nào?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Thời hạn bảo hành được tính từ ngày xuất hoá đơn mua máy tại Habato .",
+        text: "Thời hạn bảo hành được tính từ ngày xuất hoá đơn mua máy tại Di Động 3 Tốt.",
       },
     },
   ],
@@ -101,7 +101,7 @@ export default function IMEILookupPage() {
           <div className="mx-auto max-w-2xl text-center">
             <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5 text-sm font-medium text-primary">
               <Shield className="h-4 w-4" />
-              Cam kết “Hậu mãi tốt nhất” của Habato
+              Cam kết “Hậu mãi tốt nhất” của Di Động 3 Tốt
             </div>
             <h1 className="mb-4 text-4xl font-bold tracking-tight md:text-5xl">
               Tra cứu IMEI &<br />
@@ -122,11 +122,9 @@ export default function IMEILookupPage() {
                 <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   name="imei"
-                  placeholder="Nhập 15 chữ số IMEI"
+                  placeholder="Nhập IMEI (15 số) hoặc Serial"
                   className="h-12 pl-10 text-center font-mono text-base tracking-wider"
-                  inputMode="numeric"
-                  pattern="[0-9]{15}"
-                  aria-label="Nhập IMEI 15 chữ số"
+                  aria-label="Nhập IMEI hoặc Serial"
                   required
                 />
               </div>
@@ -161,7 +159,7 @@ export default function IMEILookupPage() {
               {
                 icon: CheckCircle2,
                 title: "Xác thực chính hãng",
-                desc: "Kiểm tra máy có thực sự mua tại Habato trong vài giây.",
+                desc: "Kiểm tra máy có thực sự mua tại Di Động 3 Tốt trong vài giây.",
               },
               {
                 icon: Shield,
@@ -195,7 +193,7 @@ export default function IMEILookupPage() {
               Hotline {HOTLINE_DISPLAY}
             </a>
             <p>
-              © {new Date().getFullYear()} Habato. Chất lượng tốt nhất · Giá
+              © {new Date().getFullYear()} Di Động 3 Tốt. Chất lượng tốt nhất · Giá
               thành tốt nhất · Hậu mãi tốt nhất.
             </p>
           </div>

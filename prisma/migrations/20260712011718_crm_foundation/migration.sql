@@ -2,7 +2,7 @@
 CREATE TYPE "Role" AS ENUM ('OWNER', 'ADMIN', 'MANAGER', 'SALES', 'CSKH', 'ACCOUNTING', 'WAREHOUSE');
 
 -- CreateEnum
-CREATE TYPE "UnitStatus" AS ENUM ('IN_STOCK', 'SOLD', 'WARRANTY', 'RETURNED', 'DAMAGED', 'RETURNED_TO_SUPPLIER');
+CREATE TYPE "UnitStatus" AS ENUM ('IN_STOCK', 'SOLD', 'WARRANTY', 'RETURNED', 'DAMAGED');
 
 -- CreateEnum
 CREATE TYPE "QualityGrade" AS ENUM ('A', 'B', 'C');
@@ -20,13 +20,10 @@ CREATE TYPE "WarrantyStatus" AS ENUM ('ACTIVE', 'IN_REPAIR', 'DONE', 'REJECTED',
 CREATE TYPE "MovementType" AS ENUM ('IN', 'OUT_SALE', 'OUT_WARRANTY', 'TRANSFER', 'ADJUST');
 
 -- CreateEnum
-CREATE TYPE "DebtType" AS ENUM ('CREDIT', 'INSTALLMENT', 'FINANCE');
-
--- CreateEnum
 CREATE TYPE "CustomerSegment" AS ENUM ('NEW', 'ACTIVE', 'LOYAL', 'VIP', 'AT_RISK', 'CHURNED');
 
 -- CreateEnum
-CREATE TYPE "CareTaskType" AS ENUM ('DEBT_OVERDUE', 'DEBT_DUE_SOON', 'WARRANTY_END', 'UPGRADE', 'ACCESSORY', 'VIP_SILENT', 'BIRTHDAY', 'FOLLOW_UP_3D', 'FOLLOW_UP_3M', 'FOLLOW_UP_9M');
+CREATE TYPE "CareTaskType" AS ENUM ('WARRANTY_END', 'UPGRADE', 'ACCESSORY', 'VIP_SILENT', 'BIRTHDAY');
 
 -- CreateEnum
 CREATE TYPE "CareTaskStatus" AS ENUM ('OPEN', 'DONE', 'SKIPPED');
@@ -127,8 +124,6 @@ CREATE TABLE "product_units" (
     "product_id" TEXT NOT NULL,
     "branch_id" TEXT NOT NULL,
     "cost_price" INTEGER NOT NULL,
-    "condition" TEXT,
-    "note" TEXT,
     "quality_grade" "QualityGrade" NOT NULL DEFAULT 'A',
     "status" "UnitStatus" NOT NULL DEFAULT 'IN_STOCK',
     "sold_date" TIMESTAMP(3),
@@ -157,9 +152,6 @@ CREATE TABLE "customers" (
     "last_order_at" TIMESTAMP(3),
     "segment" "CustomerSegment" NOT NULL DEFAULT 'NEW',
     "profile_score" INTEGER NOT NULL DEFAULT 0,
-    "total_debt" INTEGER NOT NULL DEFAULT 0,
-    "overdue_debt" INTEGER NOT NULL DEFAULT 0,
-    "oldest_due_at" TIMESTAMP(3),
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "customers_pkey" PRIMARY KEY ("id")
@@ -179,12 +171,6 @@ CREATE TABLE "orders" (
     "payment_method" "PaymentMethod" NOT NULL,
     "cash_amount" INTEGER,
     "transfer_amount" INTEGER,
-    "paid_amount" INTEGER NOT NULL DEFAULT 0,
-    "due_date" TIMESTAMP(3),
-    "debt_type" "DebtType",
-    "finance_company" TEXT,
-    "debt_note" TEXT,
-    "debt_approved_by" TEXT,
     "note" TEXT,
     "ref_order_id" TEXT,
     "cancelled_at" TIMESTAMP(3),
@@ -207,21 +193,6 @@ CREATE TABLE "order_items" (
     "warranty_end" TIMESTAMP(3),
 
     CONSTRAINT "order_items_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "customer_payments" (
-    "id" TEXT NOT NULL,
-    "code" TEXT NOT NULL,
-    "customer_id" TEXT NOT NULL,
-    "order_id" TEXT,
-    "amount" INTEGER NOT NULL,
-    "method" "PaymentMethod" NOT NULL DEFAULT 'CASH',
-    "staff_id" TEXT NOT NULL,
-    "note" TEXT,
-    "paid_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "customer_payments_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -350,7 +321,6 @@ CREATE TABLE "care_tasks" (
     "customer_id" TEXT NOT NULL,
     "branch_id" TEXT,
     "unit_id" TEXT,
-    "order_id" TEXT,
     "type" "CareTaskType" NOT NULL,
     "due_date" TIMESTAMP(3) NOT NULL,
     "priority" INTEGER NOT NULL DEFAULT 2,
@@ -409,34 +379,13 @@ CREATE INDEX "customers_segment_idx" ON "customers"("segment");
 CREATE INDEX "customers_last_order_at_idx" ON "customers"("last_order_at");
 
 -- CreateIndex
-CREATE INDEX "customers_total_debt_idx" ON "customers"("total_debt");
-
--- CreateIndex
-CREATE INDEX "customers_overdue_debt_idx" ON "customers"("overdue_debt");
-
--- CreateIndex
 CREATE UNIQUE INDEX "orders_code_key" ON "orders"("code");
 
 -- CreateIndex
 CREATE INDEX "orders_created_at_idx" ON "orders"("created_at");
 
 -- CreateIndex
-CREATE INDEX "orders_due_date_idx" ON "orders"("due_date");
-
--- CreateIndex
-CREATE INDEX "orders_customer_id_paid_amount_idx" ON "orders"("customer_id", "paid_amount");
-
--- CreateIndex
 CREATE INDEX "order_items_warranty_end_idx" ON "order_items"("warranty_end");
-
--- CreateIndex
-CREATE UNIQUE INDEX "customer_payments_code_key" ON "customer_payments"("code");
-
--- CreateIndex
-CREATE INDEX "customer_payments_customer_id_idx" ON "customer_payments"("customer_id");
-
--- CreateIndex
-CREATE INDEX "customer_payments_paid_at_idx" ON "customer_payments"("paid_at");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "warranties_code_key" ON "warranties"("code");
@@ -526,9 +475,6 @@ ALTER TABLE "orders" ADD CONSTRAINT "orders_customer_id_fkey" FOREIGN KEY ("cust
 ALTER TABLE "orders" ADD CONSTRAINT "orders_staff_id_fkey" FOREIGN KEY ("staff_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "orders" ADD CONSTRAINT "orders_debt_approved_by_fkey" FOREIGN KEY ("debt_approved_by") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "orders" ADD CONSTRAINT "orders_ref_order_id_fkey" FOREIGN KEY ("ref_order_id") REFERENCES "orders"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -539,15 +485,6 @@ ALTER TABLE "order_items" ADD CONSTRAINT "order_items_product_id_fkey" FOREIGN K
 
 -- AddForeignKey
 ALTER TABLE "order_items" ADD CONSTRAINT "order_items_unit_id_fkey" FOREIGN KEY ("unit_id") REFERENCES "product_units"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "customer_payments" ADD CONSTRAINT "customer_payments_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "customers"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "customer_payments" ADD CONSTRAINT "customer_payments_order_id_fkey" FOREIGN KEY ("order_id") REFERENCES "orders"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "customer_payments" ADD CONSTRAINT "customer_payments_staff_id_fkey" FOREIGN KEY ("staff_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "warranties" ADD CONSTRAINT "warranties_unit_id_fkey" FOREIGN KEY ("unit_id") REFERENCES "product_units"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

@@ -9,6 +9,11 @@ interface ReceiptProps {
     createdAt: Date
     subtotal: number
     discount: number
+    /** 🆕 TÍCH ĐIỂM */
+    pointsUsed?: number
+    pointsValue?: number
+    pointsEarned?: number
+    pointsBalance?: number
     total: number
     paymentMethod: string
     cashAmount?: number | null
@@ -46,7 +51,7 @@ export function Receipt80mm({
     if (!months) return ""
     const d = new Date(order.createdAt)
     d.setMonth(d.getMonth() + months)
-    return d.toLocaleDateString("vi-VN")
+    return d.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
   }
 
   return (
@@ -56,7 +61,7 @@ export function Receipt80mm({
     >
       {/* ===== HEADER: THÔNG TIN SHOP ===== */}
       <div className="text-center">
-        <div className="text-base font-bold tracking-wide">HABATO</div>
+        <div className="text-base font-bold tracking-wide">DI ĐỘNG 3 TỐT</div>
         <div className="text-[10px] italic">
           Chất lượng · Giá · Hậu mãi
         </div>
@@ -73,6 +78,7 @@ export function Receipt80mm({
         <div className="text-[10px]">Số: {order.code}</div>
         <div className="text-[10px]">
           {new Date(order.createdAt).toLocaleString("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh", // giờ Việt Nam — máy chủ chạy UTC
             day: "2-digit",
             month: "2-digit",
             year: "numeric",
@@ -147,6 +153,14 @@ export function Receipt80mm({
           <span>Tạm tính:</span>
           <span>{formatVND(order.subtotal)}</span>
         </div>
+        {/* 🆕 Khách trả một phần bằng điểm */}
+        {(order.pointsValue ?? 0) > 0 && (
+          <div className="flex justify-between">
+            <span>Dùng {order.pointsUsed} điểm:</span>
+            <span>- {formatVND(order.pointsValue ?? 0)}</span>
+          </div>
+        )}
+
         {order.discount > 0 && (
           <div className="flex justify-between">
             <span>Chiết khấu:</span>
@@ -166,6 +180,28 @@ export function Receipt80mm({
       <div className="mt-1 text-[10px] italic">
         ({numberToWords(order.total)})
       </div>
+
+      {/* 🆕 ĐIỂM THƯỞNG — thứ khách mang về nhà và nhớ tới shop */}
+      {((order.pointsEarned ?? 0) > 0 || (order.pointsBalance ?? 0) > 0) && (
+        <>
+          <div className="my-1 border-t border-dashed border-black" />
+          <div className="border border-black p-1.5 text-center">
+            {(order.pointsEarned ?? 0) > 0 && (
+              <div className="text-[11px]">
+                Lần này cộng <b>+{order.pointsEarned} điểm</b>
+              </div>
+            )}
+            {(order.pointsBalance ?? 0) > 0 && (
+              <div className="text-sm font-bold">
+                Tổng điểm: {order.pointsBalance}
+              </div>
+            )}
+            <div className="text-[9px]">
+              Điểm dùng để giảm giá lần mua sau · hạn 12 tháng
+            </div>
+          </div>
+        </>
+      )}
 
       <div className="my-1 border-t border-dashed border-black" />
 
@@ -234,7 +270,7 @@ export function Receipt80mm({
       {/* ===== FOOTER ===== */}
       <div className="text-center text-[10px]">
         <div className="font-bold">TRA CỨU BẢO HÀNH ONLINE</div>
-        <div className="font-bold">habato.vn/tra-cuu-imei</div>
+        <div className="font-bold">3totmobile.vn/tra-cuu-imei</div>
         <div className="mt-2 text-[11px] font-semibold">
           Cảm ơn quý khách — Hẹn gặp lại!
         </div>

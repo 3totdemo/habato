@@ -14,6 +14,8 @@ export default async function SuppliersPage() {
   if (!session?.user) redirect("/login")
 
   const role = (session.user as any).role as string
+  // 🆕 Điều chỉnh công nợ = chỉnh tiền → chỉ Chủ shop / Quản trị / Kế toán
+  const canAdjust = ["OWNER", "ADMIN", "ACCOUNTING"].includes(role)
   const ALLOWED = ["OWNER", "ADMIN", "ACCOUNTING"]
   if (!ALLOWED.includes(role)) redirect("/")
 
@@ -27,6 +29,7 @@ export default async function SuppliersPage() {
       suppliers={(debtData as any).suppliers || []}
       summary={(debtData as any).summary || null}
       purchases={purchases}
-    />
+          canAdjust={canAdjust}
+/>
   )
 }

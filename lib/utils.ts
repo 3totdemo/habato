@@ -94,6 +94,10 @@ export function formatDate(date: Date | string | null | undefined): string {
   if (!date) return "—";
   const d = new Date(date);
   return new Intl.DateTimeFormat("vi-VN", {
+    // 🔴 BẮT BUỘC khai múi giờ. Máy chủ Vercel chạy giờ UTC, không khai thì
+    //    mọi mốc thời gian hiện SỚM HƠN 7 TIẾNG so với giờ Việt Nam.
+    //    Đây là lý do phiếu Care+ nhận lúc 9h52 sáng lại hiện thành 02:52.
+    timeZone: "Asia/Ho_Chi_Minh",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -107,6 +111,7 @@ export function formatDateTime(date: Date | string | null | undefined): string {
   if (!date) return "—";
   const d = new Date(date);
   return new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh", // 🔴 xem ghi chú ở formatDate
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

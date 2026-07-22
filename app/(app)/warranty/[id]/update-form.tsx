@@ -4,22 +4,25 @@ import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { formatVND } from "@/lib/utils"
 import { updateWarrantyStatus } from "@/actions/warranty"
+import { WARRANTY_STATUSES } from "@/lib/warranty-status"
 
 /**
  * ⚠️ WarrantyStatus theo schema.prisma:
  *    ACTIVE · IN_REPAIR · DONE · REJECTED · EXPIRED
  *
- * Quy trình chuẩn: Đã nhận → Đang sửa → Đã xong (trả máy)
- * DONE / REJECTED / EXPIRED = đóng phiếu → máy tự về trạng thái SOLD
+ * 💰 MÔ HÌNH LÃI MỚI:
+ *    cost      = Tiền sửa THU KHÁCH (doanh thu lần sửa)
+ *    partsCost = Tiền LINH KIỆN bỏ ra   ← thêm mới
+ *    Lãi sửa   = cost − partsCost  → cộng thẳng vào lợi nhuận tháng, áp cho MỌI phiếu.
  */
-const STATUS_OPTIONS = [
-  { value: "ACTIVE", label: "Đã nhận — chờ chẩn đoán" },
-  { value: "IN_REPAIR", label: "Đang sửa" },
-  { value: "DONE", label: "Đã xong — trả máy cho khách" },
-  { value: "REJECTED", label: "Từ chối bảo hành — trả máy nguyên trạng" },
-  { value: "EXPIRED", label: "Hết hạn bảo hành" },
-]
+/* Danh sách lấy từ lib/warranty-status.ts — thêm trạng thái chỉ sửa 1 chỗ */
+const STATUS_OPTIONS = WARRANTY_STATUSES.map((s) => ({
+  value: s.key,
+  label: s.longLabel,
+  closed: s.closed,
+}))
 
 type Props = {
   id: string
@@ -27,6 +30,7 @@ type Props = {
   diagnosis: string
   solution: string
   cost: number
+  partsCost?: number // ← thêm mới; mặc định 0 nếu trang chi tiết chưa truyền
 }
 
 export function UpdateForm({
@@ -35,17 +39,22 @@ export function UpdateForm({
   diagnosis: initD,
   solution: initS,
   cost: initC,
+  partsCost: initP = 0,
 }: Props) {
   const router = useRouter()
   const [status, setStatus] = useState(initStatus)
   const [diagnosis, setDiagnosis] = useState(initD)
   const [solution, setSolution] = useState(initS)
   const [cost, setCost] = useState(initC.toString())
+  const [partsCost, setPartsCost] = useState(initP.toString())
   const [pending, startTransition] = useTransition()
   const [message, setMessage] = useState("")
 
   // Cảnh báo khi đóng phiếu
   const isClosing = ["DONE", "REJECTED", "EXPIRED"].includes(status)
+
+  // Xem trước Lãi sửa ngay khi gõ
+  const laiSua = (Number(cost) || 0) - (Number(partsCost) || 0)
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -56,6 +65,7 @@ export function UpdateForm({
         diagnosis: diagnosis || undefined,
         solution: solution || undefined,
         cost: cost ? Number(cost) : undefined,
+        partsCost: partsCost ? Number(partsCost) : undefined, // ← gửi thêm
       })
 
       if ((result as any).error) {
@@ -87,8 +97,8 @@ export function UpdateForm({
 
         {isClosing && (
           <p className="mt-1 text-xs text-amber-700">
-            ⚠ Chọn trạng thái này sẽ ĐÓNG phiếu — máy chuyển về trạng thái ĐÃ
-            BÁN (khách nhận lại máy).
+            ⚠ Chọn trạng thái này sẽ ĐÓNG phiếu — nếu là máy shop thì máy chuyển
+            về trạng thái ĐÃ BÁN (khách nhận lại máy).
           </p>
         )}
       </div>
@@ -119,18 +129,53 @@ export function UpdateForm({
         />
       </div>
 
-      <div>
-        <label className="text-xs font-semibold uppercase text-muted-foreground">
-          Chi phí (VND) — nếu ngoài bảo hành
-        </label>
-        <Input
-          type="number"
-          min="0"
-          value={cost}
-          onChange={(e) => setCost(e.target.value)}
-          placeholder="0"
-          className="mt-1"
-        />
+      {/* ==== TIỀN SỬA & LINH KIỆN — cạnh nhau ==== */}
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="text-xs font-semibold uppercase text-muted-foreground">
+            Tiền sửa thu khách (VND)
+          </label>
+          <Input
+            type="number"
+            min="0"
+            value={cost}
+            onChange={(e) => setCost(e.target.value)}
+            placeholder="0"
+            className="mt-1"
+          />
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            Máy còn BH sửa free → để 0.
+          </p>
+        </div>
+
+        <div>
+          <label className="text-xs font-semibold uppercase text-muted-foreground">
+            Tiền linh kiện (VND)
+          </label>
+          <Input
+            type="number"
+            min="0"
+            value={partsCost}
+            onChange={(e) => setPartsCost(e.target.value)}
+            placeholder="0"
+            className="mt-1"
+          />
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            Giá vốn linh kiện bỏ ra.
+          </p>
+        </div>
+      </div>
+
+      {/* Xem trước Lãi sửa */}
+      <div className="flex items-center justify-between rounded-md border bg-secondary/30 px-3 py-2 text-sm">
+        <span className="text-muted-foreground">Lãi sửa (cộng vào tháng)</span>
+        <span
+          className={`font-bold ${
+            laiSua < 0 ? "text-red-600" : "text-primary"
+          }`}
+        >
+          {formatVND(laiSua)}
+        </span>
       </div>
 
       {message && (

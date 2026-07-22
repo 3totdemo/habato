@@ -112,11 +112,11 @@ const ROUTE_PERMISSIONS: { prefix: string; roles: string[] }[] = [
   // ── VẬN HÀNH ────────────────────────────────────────────────────────────
   { prefix: "/purchases", roles: ["OWNER", "ADMIN", "MANAGER", "WAREHOUSE"] },
   { prefix: "/audit-log", roles: ["OWNER", "ADMIN", "MANAGER", "ACCOUNTING"] },
-  { prefix: "/dashboard", roles: ["OWNER", "ADMIN", "MANAGER", "ACCOUNTING"] },
+  { prefix: "/dashboard", roles: ["OWNER"] },
   { prefix: "/settings", roles: ["OWNER", "ADMIN"] },
   { prefix: "/inventory", roles: ["OWNER", "ADMIN", "MANAGER", "WAREHOUSE"] },
   { prefix: "/pos", roles: ["OWNER", "ADMIN", "MANAGER", "SALES"] },
-  { prefix: "/orders", roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "ACCOUNTING"] },
+  { prefix: "/orders", roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "ACCOUNTING", "CSKH"] },
   { prefix: "/returns", roles: ["OWNER", "ADMIN", "MANAGER", "SALES"] },
 
   // 🆕 CHĂM SÓC KHÁCH HÀNG — trước đây KHÔNG có luật nào.
@@ -124,7 +124,30 @@ const ROUTE_PERMISSIONS: { prefix: string; roles: string[] }[] = [
   { prefix: "/care", roles: ["OWNER", "ADMIN", "MANAGER", "CSKH", "SALES"] },
 
   { prefix: "/products", roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "CSKH", "ACCOUNTING", "WAREHOUSE"] },
-  { prefix: "/customers", roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "CSKH"] },
+  // 🔒 TỆP KHÁCH LÀ TÀI SẢN GIÁ TRỊ NHẤT CỦA SHOP.
+  //    Nhân viên nghỉ việc mà xem được cả danh sách 23.000 khách + tổng chi tiêu
+  //    = mang cả tệp khách sang shop đối thủ.
+  //
+  //    SALES: KHÔNG cần. Ở POS họ tìm khách qua ô SĐT (dropdown) — vẫn chạy.
+  //    CSKH:  chỉ được mở HỒ SƠ TỪNG NGƯỜI (phải biết ID), KHÔNG xem danh sách.
+  //           Ở /care họ tìm khách bằng SĐT — vẫn đủ để làm việc.
+  //
+  //    ⚠️ THỨ TỰ QUAN TRỌNG: .find() lấy luật ĐẦU TIÊN khớp tiền tố.
+  //       "/customers/" (chi tiết) phải đứng TRƯỚC "/customers" (danh sách).
+  // 🆕 20/07: MỞ cho CSKH + SALES để họ CHĂM SÓC được khách.
+  //    Bù lại, TIỀN bị giấu ở tầng dữ liệu (getCustomerStats + bảng danh sách):
+  //    họ thấy TÊN · SĐT · SỐ ĐƠN · phân khúc, KHÔNG thấy tổng chi tiêu
+  //    và KHÔNG thấy tổng doanh thu. Nút Xuất Excel vẫn CHỈ OWNER.
+  // 🆕 Đơn đặt trước — SALES và CSKH là người nhận cọc từ khách nhắn tin
+  { prefix: "/reservations", roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "CSKH"] },
+  // 🆕 Thu hộ trả góp — Kế toán cũng vào để đối soát và xác nhận đã nộp
+  { prefix: "/thu-ho", roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "CSKH", "ACCOUNTING"] },
+  // 🆕 Thu máy cũ — Kho vào để kiểm tra máy trước khi mở bán
+  { prefix: "/thu-cu", roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "WAREHOUSE", "ACCOUNTING"] },
+  // 🆕 Kiểm kho — Kho là người đi quét chính
+  { prefix: "/kiem-kho", roles: ["OWNER", "ADMIN", "MANAGER", "WAREHOUSE", "ACCOUNTING"] },
+  { prefix: "/customers/", roles: ["OWNER", "ADMIN", "MANAGER", "CSKH", "SALES"] },
+  { prefix: "/customers", roles: ["OWNER", "ADMIN", "MANAGER", "CSKH", "SALES"] },
   { prefix: "/warranty", roles: ["OWNER", "ADMIN", "MANAGER", "SALES", "CSKH", "WAREHOUSE"] },
 ]
 
@@ -133,14 +156,15 @@ function getHomeForRole(role?: string): string {
   switch (role) {
     case "OWNER":
     case "ADMIN":
+      return "/products"
     case "MANAGER":
-      return "/dashboard"
+      return "/pos"
     case "ACCOUNTING":
       return "/reports/sales"
     case "WAREHOUSE":
       return "/inventory"
     case "CSKH":
-      return "/customers"
+      return "/care"
     case "SALES":
     default:
       return "/pos"
@@ -175,7 +199,7 @@ export default auth((req) => {
       return new NextResponse(
         `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tra cứu quá nhanh · Habato</title></head>
+<title>Tra cứu quá nhanh · Di Động 3 Tốt</title></head>
 <body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f8fafc;padding:24px">
 <div style="max-width:420px;text-align:center">
 <div style="font-size:44px">⏳</div>

@@ -1,13 +1,14 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState, useTransition, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { completeCareTask, skipCareTask } from "@/actions/care"
-import { CARE_META, SUGGESTED_CHANNEL, OUTCOME_META } from "@/lib/care-script"
+import { CARE_META, SUGGESTED_CHANNEL } from "@/lib/care-script"
+import { getOutcomeButtons, OUTCOME_TONE } from "@/lib/care-outcomes"
 import type { CareType } from "@/lib/care-script"
 import { SEGMENT_META } from "@/lib/customer-segment"
 import { formatVND } from "@/lib/utils"
@@ -19,6 +20,7 @@ import {
   X,
   PartyPopper,
   ChevronRight,
+  ChevronLeft,
 } from "lucide-react"
 
 type Task = {
@@ -46,6 +48,18 @@ export function CareClient({ tasks }: { tasks: Task[] }) {
   const [note, setNote] = useState("")
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
+  const [page, setPage] = useState(1)
+  // 🆕 Phản hồi tức thì sau mỗi lần bấm nút kết quả.
+  //    Trước đây bấm xong thẻ chỉ biến mất, không lời nào —
+  //    nhân viên tưởng máy không ăn, bấm lại hoặc bỏ dở.
+  const [doneCount, setDoneCount] = useState(0)
+  const [flash, setFlash] = useState<string | null>(null)
+
+  // Phân trang 15 thẻ/trang. Đổi bộ lọc (server đổi tasks) → tự về trang 1.
+  // ⚠️ useEffect PHẢI đặt trước mọi early return (Rules of Hooks).
+  useEffect(() => {
+    setPage(1)
+  }, [tasks.length])
 
   // ===== HẾT VIỆC — phần thưởng tinh thần, khiến nhân viên quay lại mai =====
   if (tasks.length === 0) {
@@ -80,6 +94,15 @@ export function CareClient({ tasks }: { tasks: Task[] }) {
       }
       setOpenId(null)
       setNote("")
+
+      // 🆕 Báo rõ ĐÃ GHI NHẬN — kể cả khi không gõ ghi chú
+      const n = doneCount + 1
+      setDoneCount(n)
+      setFlash(
+        r.outcome === "NO_ANSWER"
+          ? `Đã ghi nhận "không nghe máy" — hệ thống sẽ nhắc lại sau 2 ngày. Bạn đã xử lý ${n} việc trong phiên này.`
+          : `Đã ghi nhận kết quả — việc này hoàn thành. Bạn đã xử lý ${n} việc trong phiên này.`
+      )
       router.refresh()
     })
   }
@@ -88,6 +111,9 @@ export function CareClient({ tasks }: { tasks: Task[] }) {
     if (!confirm("Bỏ qua việc này? Nó sẽ không hiện lại nữa.")) return
     startTransition(async () => {
       await skipCareTask(taskId)
+      const n = doneCount + 1
+      setDoneCount(n)
+      setFlash(`Đã bỏ qua việc này. Bạn đã xử lý ${n} việc trong phiên này.`)
       router.refresh()
     })
   }
@@ -98,9 +124,30 @@ export function CareClient({ tasks }: { tasks: Task[] }) {
     setTimeout(() => setCopiedId(null), 1800)
   }
 
+  const PAGE_SIZE = 15
+  const totalPages = Math.max(1, Math.ceil(tasks.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const pagedTasks = tasks.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+
   return (
     <div className="space-y-3">
-      {tasks.map((t) => {
+      {/* 🆕 BĂNG XÁC NHẬN — bằng chứng nhìn thấy được cho nhân viên */}
+      {flash && (
+        <div className="flex items-start gap-2 rounded-lg border border-emerald-300 bg-emerald-50 p-3">
+          <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+          <p className="flex-1 text-sm font-medium text-emerald-800">{flash}</p>
+          <button
+            type="button"
+            onClick={() => setFlash(null)}
+            className="text-emerald-600 hover:text-emerald-900"
+            aria-label="Đóng"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {pagedTasks.map((t) => {
         const type = t.type as CareType
         const meta = CARE_META[type] ?? CARE_META.ACCESSORY
         const seg =
@@ -177,7 +224,8 @@ export function CareClient({ tasks }: { tasks: Task[] }) {
                 </div>
 
                 {/* ── Nút hành động ── */}
-                <div className="flex shrink-0 gap-1.5">
+                {/* 📱 Vùng bấm tối thiểu 44px — nhân viên vừa gọi vừa thao tác */}
+                <div className="flex shrink-0 gap-1.5 [&_button]:h-11 md:[&_button]:h-9">
                   <Button
                     size="sm"
                     onClick={() => {
@@ -191,7 +239,7 @@ export function CareClient({ tasks }: { tasks: Task[] }) {
                     ) : (
                       <Phone className="h-3.5 w-3.5" />
                     )}
-                    Đã liên hệ
+                    Ghi kết quả
                   </Button>
                   <Button
                     size="sm"
@@ -253,16 +301,16 @@ export function CareClient({ tasks }: { tasks: Task[] }) {
                   />
 
                   <div className="flex flex-wrap gap-1.5">
-                    {OUTCOME_META.map((o) => (
-                      <button
-                        key={o.v}
+                    {getOutcomeButtons(t.type).map((o) => (
+                        <button
+                        key={o.label}
                         type="button"
                         disabled={pending}
-                        onClick={() => handleDone(t.id, channel, o.v)}
-                        className={`rounded-md px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${o.color}`}
+                        onClick={() => handleDone(t.id, channel, o.outcome)}
+                        className={`rounded-md px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${OUTCOME_TONE[o.tone]}`}
                       >
-                        {o.label}
-                      </button>
+                          {o.emoji} {o.label}
+                          </button>
                     ))}
                   </div>
 
@@ -276,6 +324,50 @@ export function CareClient({ tasks }: { tasks: Task[] }) {
           </Card>
         )
       })}
+
+      {/* ===== PHÂN TRANG 15 THẺ/TRANG ===== */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-2 pt-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={safePage <= 1}
+            onClick={() => setPage(Math.max(1, safePage - 1))}
+          >
+            <ChevronLeft className="h-4 w-4" /> Trước
+          </Button>
+
+          {Array.from(new Set([1, safePage - 1, safePage, safePage + 1, totalPages]))
+            .filter((n) => n >= 1 && n <= totalPages)
+            .sort((a, b) => a - b)
+            .map((n, idx, arr) => (
+              <span key={n} className="flex items-center gap-2">
+                {idx > 0 && arr[idx - 1] < n - 1 && (
+                  <span className="text-xs text-muted-foreground">…</span>
+                )}
+                <button
+                  onClick={() => setPage(n)}
+                  className={`rounded-md border px-3 py-1.5 text-xs font-medium transition ${
+                    n === safePage
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "hover:bg-secondary"
+                  }`}
+                >
+                  {n}
+                </button>
+              </span>
+            ))}
+
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={safePage >= totalPages}
+            onClick={() => setPage(Math.min(totalPages, safePage + 1))}
+          >
+            Sau <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
 
       <p className="pt-2 text-center text-xs text-muted-foreground">
         Việc xếp theo mức sinh lời: 🔄 Đổi máy → 👑 VIP → 🛡️ Bảo hành → 🎂 Sinh

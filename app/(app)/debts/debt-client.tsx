@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState, useTransition, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { Card } from "@/components/ui/card"
@@ -17,6 +17,8 @@ import {
   X,
   Building2,
   AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react"
 
 type Row = {
@@ -59,6 +61,12 @@ export function DebtClient({ rows }: { rows: Row[] }) {
   const [method, setMethod] = useState<"CASH" | "TRANSFER" | "CARD">("CASH")
   const [newDue, setNewDue] = useState("")
   const [reason, setReason] = useState("")
+  const [page, setPage] = useState(1)
+
+  // Phân trang 15 dòng/trang — hook đặt trước early return (Rules of Hooks).
+  useEffect(() => {
+    setPage(1)
+  }, [rows.length])
   const [pending, startTransition] = useTransition()
 
   function handleCollect(r: Row) {
@@ -126,9 +134,14 @@ export function DebtClient({ rows }: { rows: Row[] }) {
     )
   }
 
+  const PAGE_SIZE = 15
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const pagedRows = rows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+
   return (
     <div className="space-y-2.5">
-      {rows.map((r) => {
+      {pagedRows.map((r) => {
         const seg =
           SEGMENT_META[r.customerSegment as keyof typeof SEGMENT_META] ??
           SEGMENT_META.NEW
@@ -270,7 +283,11 @@ export function DebtClient({ rows }: { rows: Row[] }) {
                     }}
                     className="gap-1"
                   >
-                    <Wallet className="h-3.5 w-3.5" /> Thu tiền
+                    <Wallet className="h-3.5 w-3.5" />
+                    {/* 🆕 Nợ công ty tài chính thì tiền đến từ HỌ, không phải
+                        từ khách — nút phải nói đúng việc nó làm, kẻo nhân viên
+                        tưởng đang đòi tiền khách. */}
+                    {r.isFinance ? "Nhận giải ngân" : "Thu tiền"}
                   </Button>
                   <Button
                     size="sm"
@@ -296,12 +313,21 @@ export function DebtClient({ rows }: { rows: Row[] }) {
             {isPaying && (
               <div className="mt-3 rounded-md border-2 border-primary/40 bg-background p-3">
                 <p className="mb-2 text-xs font-bold uppercase text-primary">
-                  Thu nợ đơn {r.code}
+                  {r.isFinance
+                    ? `Nhận giải ngân từ ${r.financeCompany ?? "công ty tài chính"} · đơn ${r.code}`
+                    : `Thu nợ đơn ${r.code}`}
                 </p>
+                {r.isFinance && (
+                  <p className="mb-2 rounded bg-slate-100 px-2 py-1.5 text-[11px] text-slate-700">
+                    ⓘ Tiền này do <b>{r.financeCompany}</b> chuyển cho shop,{" "}
+                    <b>không phải khách trả</b>. Ghi nhận khi đã thấy tiền về
+                    tài khoản.
+                  </p>
+                )}
                 <div className="flex flex-wrap items-end gap-2">
                   <div className="min-w-[160px] flex-1">
                     <label className="text-xs text-muted-foreground">
-                      Số tiền khách trả
+                      {r.isFinance ? "Số tiền đã nhận" : "Số tiền khách trả"}
                     </label>
                     <Input
                       type="number"
@@ -418,6 +444,51 @@ export function DebtClient({ rows }: { rows: Row[] }) {
           </Card>
         )
       })}
+
+      {/* ===== PHÂN TRANG 15 DÒNG/TRANG ===== */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-2 pt-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={safePage <= 1}
+            onClick={() => setPage(Math.max(1, safePage - 1))}
+          >
+            <ChevronLeft className="h-4 w-4" /> Trước
+          </Button>
+
+          {Array.from(new Set([1, safePage - 1, safePage, safePage + 1, totalPages]))
+            .filter((n) => n >= 1 && n <= totalPages)
+            .sort((a, b) => a - b)
+            .map((n, idx, arr) => (
+              <span key={n} className="flex items-center gap-2">
+                {idx > 0 && arr[idx - 1] < n - 1 && (
+                  <span className="text-xs text-muted-foreground">…</span>
+                )}
+                <button
+                  onClick={() => setPage(n)}
+                  className={cn(
+                    "rounded-md border px-3 py-1.5 text-xs font-medium transition",
+                    n === safePage
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "hover:bg-secondary"
+                  )}
+                >
+                  {n}
+                </button>
+              </span>
+            ))}
+
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={safePage >= totalPages}
+            onClick={() => setPage(Math.min(totalPages, safePage + 1))}
+          >
+            Sau <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

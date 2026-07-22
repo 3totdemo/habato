@@ -1,21 +1,42 @@
 "use client"
 
-import { useState, useMemo, useTransition } from "react"
+import Link from "next/link"
+import { useState, useMemo, useTransition, useEffect, Fragment } from "react"
 import { useRouter } from "next/navigation"
 import { transferUnits } from "@/actions/inventory"
 import { formatVND } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { ExportExcelButton } from "@/components/shared/export-excel-button"
 import { Input } from "@/components/ui/input"
+import { MobileList, MobileCard } from "@/components/shared/mobile-ui"
+import { matchWords, matchScore } from "@/lib/search"
+import { voidPurchaseUnit } from "@/actions/purchase"
 import {
   Package,
   Warehouse,
   ArrowRightLeft,
+  History,
   AlertTriangle,
   ChevronDown,
   ChevronRight,
+  ChevronLeft,
   Search,
+  MapPin,
 } from "lucide-react"
+
+/**
+ * 🔄 CẬP NHẬT 14/07/2026 — GỠ BỎ HOÀN TOÀN A/B/C
+ *    Trước đây có hàm showCondition() lo việc "có chữ tự do thì hiện,
+ *    không thì lùi về Loại A/B/C". Giờ không còn A/B/C → hàm đó thành rác.
+ *
+ *    Server (actions/inventory.ts) đã tính sẵn `conditionLabel` rồi:
+ *        conditionLabel: u.condition?.trim() || "Chưa ghi tình trạng"
+ *    → Ở đây chỉ việc HIỆN RA. Không tính lại, không có hàm trung gian.
+ *
+ * 🐛 SỬA LUÔN 1 BUG REACT: vòng rows.map() trả về <>...</> không có key.
+ *    React cảnh báo và render SAI khi lọc/tìm kiếm (dòng mở rộng nhảy nhầm
+ *    sản phẩm). Đổi sang <Fragment key={p.id}>.
+ */
 
 /* ===================== TYPES ===================== */
 type Branch = { id: string; name: string; address: string | null }
@@ -24,10 +45,9 @@ type Unit = {
   id: string
   imei: string
   costPrice: number
-  qualityGrade: string // ⚠️ giữ cho máy cũ — không còn dùng để hiển thị
-  condition?: string | null // 🆕 tình trạng chữ tự do
-  conditionLabel?: string // 🆕 nhãn hiển thị (server đã tính sẵn)
-  note?: string | null // 🆕 ghi chú riêng máy
+  condition?: string | null // tình trạng chữ tự do — VD "Zin All · HT 98-99%"
+  conditionLabel?: string // nhãn hiển thị (server đã tính sẵn)
+  note?: string | null // ghi chú riêng máy
   branchId: string
   createdAt: Date
   branch: { id: string; name: string }
@@ -62,19 +82,13 @@ type SlowUnit = {
   sku: string
   salePrice: number
   costPrice: number
-  qualityGrade: string
-  condition?: string | null // 🆕
-  conditionLabel?: string // 🆕
-  note?: string | null // 🆕
+  condition?: string | null
+  conditionLabel?: string
+  note?: string | null
   branchName: string
   branchId: string
   createdAt: Date
   daysInStock: number
-}
-
-/** Quy tắc vàng: chữ tự do trước, A/B/C chỉ là dự phòng cho máy cũ */
-function showCondition(u: { conditionLabel?: string; condition?: string | null; qualityGrade: string }) {
-  return u.conditionLabel || u.condition?.trim() || `Loại ${u.qualityGrade}`
 }
 
 /* ===================== COMPONENT ===================== */
@@ -84,17 +98,20 @@ export default function InventoryClient({
   slowMoving,
   canSeeCost,
   canTransfer,
+  canVoid = false,
 }: {
   inventory: InventoryRow[]
   branches: Branch[]
   slowMoving: SlowUnit[]
   canSeeCost: boolean
   canTransfer: boolean
+  /** 🆕 Quản lý trở lên mới được huỷ máy nhập nhầm */
+  canVoid?: boolean
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
 
-  const [tab, setTab] = useState<"stock" | "slow">("stock")
+  const [tab, setTab] = useState<"stock" | "slow" | "elsewhere">("stock")
   const [branchId, setBranchId] = useState<string>("ALL")
   const [query, setQuery] = useState("")
   const [expanded, setExpanded] = useState<string | null>(null)
@@ -103,13 +120,43 @@ export default function InventoryClient({
   const [selectedUnits, setSelectedUnits] = useState<string[]>([])
   const [toBranchId, setToBranchId] = useState<string>("")
   const [note, setNote] = useState("")
+  const [page, setPage] = useState(1)
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   )
 
+  /* 🆕 HUỶ MÁY NHẬP NHẦM
+   * Trước đây nhân viên phải dùng tạm "Trả hàng về NCC" để gỡ máy gõ sai —
+   * mà chức năng đó TRỪ THẲNG CÔNG NỢ nhà cung cấp, làm sai sổ. Đây là đường
+   * đúng: xoá dòng máy, giải phóng IMEI, GIỮ NGUYÊN công nợ. */
+  const handleVoid = (unitId: string, imei: string, name: string) => {
+    const reason = window.prompt(
+      `Huỷ máy nhập nhầm\n\n${name}\nIMEI: ${imei}\n\n` +
+        `⚠ Chỉ dùng khi GÕ SAI lúc nhập — máy vẫn ở shop.\n` +
+        `Nếu đã TRẢ máy về nhà cung cấp thì dùng "Trả hàng NCC" bên Nhập hàng.\n\n` +
+        `Nhập lý do:`
+    )
+    if (!reason?.trim()) return
+
+    startTransition(async () => {
+      const r: any = await voidPurchaseUnit({ unitId, reason: reason.trim() })
+      if (r?.error) {
+        setMsg({ type: "err", text: r.error })
+      } else {
+        setMsg({
+          type: "ok",
+          text: `Đã huỷ máy ${imei} · IMEI này nhập lại được ngay · công nợ NCC giữ nguyên`,
+        })
+        router.refresh()
+      }
+    })
+  }
+
   /* ---------- Lọc tồn kho theo CN đang chọn (tính lại phía client) ---------- */
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
+    // 🆕 định danh IMEI/Serial (viết hoa, bỏ ký tự lạ) — serial lưu dạng chữ hoa
+    const qId = query.trim().toUpperCase().replace(/[^A-Z0-9]/g, "")
 
     return inventory
       .map((p) => {
@@ -149,11 +196,82 @@ export default function InventoryClient({
           !q ||
           p.name.toLowerCase().includes(q) ||
           p.sku.toLowerCase().includes(q) ||
-          p.units.some((u) => u.imei.includes(q)) ||
-          // 🆕 tìm được cả theo TÌNH TRẠNG — gõ "zin all" ra hết máy zin
+          (qId.length >= 3 &&
+            p.units.some((u) => (u.imei || "").toUpperCase().includes(qId))) ||
+          // Tìm được cả theo TÌNH TRẠNG — gõ "zin all" ra hết máy zin
           p.units.some((u) => (u.condition ?? "").toLowerCase().includes(q))
       )
   }, [inventory, branchId, query])
+
+  /* ==========================================================================
+   * 🆕 HÀNG SHOP KHÁC ĐANG CÓ — SHOP NÀY HẾT SẠCH
+   *
+   * Bảng tồn kho ở trên có dòng .filter(stockCount > 0) — mã nào hết ở chi
+   * nhánh đang chọn thì BIẾN MẤT HOÀN TOÀN khỏi màn hình. Đứng ở Shop 2 tìm
+   * "Bảo vệ cam" không thấy gì → tưởng shop chưa từng có mã hàng này → bấm
+   * "Tạo mới" → đẻ ra mã trùng tên. Đây chính là cơ chế đã sinh ra 24 nhóm
+   * trùng tên trong dữ liệu thật.
+   *
+   * Khối này lấy đúng những mã đó ra, kèm "shop nào còn bao nhiêu".
+   * ========================================================================== */
+  const elsewhereRows = useMemo(() => {
+    if (branchId === "ALL") return [] as any[]
+    const q = query.trim().toLowerCase()
+
+    return inventory
+      .map((p) => {
+        const here = p.hasImei
+          ? p.units.filter((u) => u.branchId === branchId).length
+          : p.branchStocks
+              .filter((b) => b.branchId === branchId)
+              .reduce((s, b) => s + b.qty, 0)
+        if (here > 0) return null // shop này vẫn còn → không thuộc nhóm này
+
+        const bag = new Map<string, number>()
+        if (p.hasImei) {
+          for (const u of p.units) {
+            if (u.branchId === branchId) continue
+            bag.set(u.branch.name, (bag.get(u.branch.name) ?? 0) + 1)
+          }
+        } else {
+          for (const b of p.branchStocks) {
+            if (b.branchId === branchId || b.qty <= 0) continue
+            bag.set(b.branch.name, (bag.get(b.branch.name) ?? 0) + b.qty)
+          }
+        }
+
+        const others = Array.from(bag, ([branchName, qty]) => ({ branchName, qty }))
+        const otherTotal = others.reduce((s, o) => s + o.qty, 0)
+        if (otherTotal <= 0) return null
+
+        return { ...p, others, otherTotal }
+      })
+      .filter(Boolean)
+      // 🔄 Tìm rời từ + bỏ dấu, đồng bộ với tab Tồn kho
+      .filter((p: any) => !q || matchWords(`${p.name} ${p.sku}`, query)) as any[]
+  }, [inventory, branchId, query])
+
+  // ===== PHÂN TRANG 15 DÒNG/TRANG (tab Tồn kho) =====
+  useEffect(() => {
+    setPage(1)
+  }, [query, branchId, tab])
+
+  const PAGE_SIZE = 15
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const pagedRows = rows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+
+  // 🆕 Phân trang riêng cho tab "Shop khác đang có" — dùng chung biến `page`,
+  //    vì useEffect ở trên đã reset page = 1 mỗi khi đổi tab.
+  const elsewhereTotalPages = Math.max(
+    1,
+    Math.ceil(elsewhereRows.length / PAGE_SIZE)
+  )
+  const elsewhereSafePage = Math.min(page, elsewhereTotalPages)
+  const pagedElsewhere = elsewhereRows.slice(
+    (elsewhereSafePage - 1) * PAGE_SIZE,
+    elsewhereSafePage * PAGE_SIZE
+  )
 
   /* ---------- Số liệu tổng ---------- */
   const totals = useMemo(() => {
@@ -230,16 +348,21 @@ export default function InventoryClient({
           <h1 className="text-2xl font-bold">Kho hàng</h1>
         </div>
 
-        <div className="flex items-center gap-2">
-          <ExportExcelButton type="inventory" />
-
+        {/* 📱 Điện thoại: ô chọn chi nhánh chiếm cả hàng (dùng nhiều nhất),
+            3 nút phụ chia đều bên dưới. Máy tính: giữ nguyên hàng ngang. */}
+        <div className="grid w-full grid-cols-3 items-center gap-2 sm:flex sm:w-auto">
           <select
             value={branchId}
             onChange={(e) => {
-              setBranchId(e.target.value)
+              const v = e.target.value
+              setBranchId(v)
               setSelectedUnits([])
+              // 🆕 "Tất cả chi nhánh" thì không còn khái niệm "shop khác" —
+              //    nút tab sẽ biến mất, nên phải đưa người dùng về tab Tồn kho,
+              //    tránh kẹt ở một tab không có nút nào sáng.
+              if (v === "ALL") setTab("stock")
             }}
-            className="h-10 rounded-md border border-gray-300 bg-white px-3 text-sm"
+            className="col-span-3 h-11 rounded-md border border-gray-300 bg-white px-3 text-sm font-medium sm:order-4 sm:h-10"
           >
             <option value="ALL">Tất cả chi nhánh</option>
             {branches.map((b) => (
@@ -248,6 +371,21 @@ export default function InventoryClient({
               </option>
             ))}
           </select>
+
+          <Button asChild variant="outline" className="sm:order-1">
+            <Link href="/inventory/transfer">
+              <ArrowRightLeft className="mr-1 h-4 w-4" />
+              <span className="truncate">Chuyển kho</span>
+            </Link>
+          </Button>
+          <Button asChild variant="outline" className="sm:order-2">
+            <Link href="/inventory/history">
+              <History className="mr-1 h-4 w-4" /> Lịch sử
+            </Link>
+          </Button>
+          <div className="sm:order-3">
+            <ExportExcelButton type="inventory" />
+          </div>
         </div>
       </div>
 
@@ -265,7 +403,7 @@ export default function InventoryClient({
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 border-b">
+      <div className="-mx-4 flex gap-1 overflow-x-auto border-b px-4 md:mx-0 md:gap-2 md:px-0">
         <TabBtn
           active={tab === "stock"}
           onClick={() => setTab("stock")}
@@ -278,6 +416,15 @@ export default function InventoryClient({
           icon={<AlertTriangle className="h-4 w-4" />}
           label={`Máy tồn lâu (${slowMoving.length})`}
         />
+        {/* 🆕 Chỉ hiện khi đang xem MỘT chi nhánh cụ thể */}
+        {branchId !== "ALL" && elsewhereRows.length > 0 && (
+          <TabBtn
+            active={tab === "elsewhere"}
+            onClick={() => setTab("elsewhere")}
+            icon={<MapPin className="h-4 w-4" />}
+            label={`Shop khác đang có (${elsewhereRows.length})`}
+          />
+        )}
       </div>
 
       {/* ---------- TAB TỒN KHO ---------- */}
@@ -288,14 +435,17 @@ export default function InventoryClient({
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm tên, mã hàng, IMEI hoặc tình trạng máy…"
+              placeholder="Tìm tên, mã hàng, IMEI/Serial hoặc tình trạng máy…"
               className="pl-9"
             />
           </div>
 
           {/* Thanh điều chuyển — hiện khi có máy được chọn */}
           {canTransfer && selectedUnits.length > 0 && (
-            <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 space-y-3">
+            <div
+              className="sticky bottom-0 z-30 -mx-4 border-t-2 border-blue-300 bg-blue-50 p-4 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] space-y-3 md:static md:mx-0 md:rounded-lg md:border md:shadow-none"
+              style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
+            >
               <div className="flex items-center gap-2 font-medium text-blue-900">
                 <ArrowRightLeft className="h-4 w-4" />
                 Điều chuyển {selectedUnits.length} máy
@@ -352,8 +502,141 @@ export default function InventoryClient({
             </div>
           )}
 
-          {/* Bảng tồn kho */}
-          <div className="overflow-x-auto rounded-lg border">
+          {/* 📱 ĐIỆN THOẠI — thẻ xếp dọc, không cuộn ngang */}
+          <MobileList
+            empty={
+              <div className="rounded-xl border p-8 text-center text-gray-500">
+                <Package className="mx-auto mb-2 h-8 w-8 opacity-40" />
+                <p className="text-sm">Không có hàng tồn ở chi nhánh này</p>
+                {branchId !== "ALL" && elsewhereRows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setTab("elsewhere")}
+                    className="mt-2 text-sm font-semibold text-amber-700 underline"
+                  >
+                    Xem {elsewhereRows.length} mã shop khác đang có
+                  </button>
+                )}
+              </div>
+            }
+          >
+            {pagedRows.map((p) => (
+              <MobileCard
+                key={p.id}
+                accent={
+                  p.stockCount === 0
+                    ? "border-l-red-400"
+                    : p.stockCount <= 3
+                    ? "border-l-amber-400"
+                    : "border-l-emerald-500"
+                }
+                title={p.name}
+                subtitle={p.sku}
+                right={
+                  <>
+                    <span
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-sm font-bold tabular ${
+                        p.stockCount === 0
+                          ? "bg-red-100 text-red-700"
+                          : p.stockCount <= 3
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-emerald-100 text-emerald-700"
+                      }`}
+                    >
+                      {p.stockCount}
+                    </span>
+                    <p className="mt-1 text-xs font-semibold tabular text-primary">
+                      {formatVND(p.salePrice)}
+                    </p>
+                  </>
+                }
+                badges={
+                  <>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        p.hasImei
+                          ? "bg-blue-100 text-blue-700"
+                          : "bg-gray-100 text-gray-700"
+                      }`}
+                    >
+                      {p.hasImei ? "IMEI" : "Phụ kiện"}
+                    </span>
+                    <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] text-muted-foreground">
+                      {p.categoryName}
+                    </span>
+                    {p.isSlowMoving && (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                        ⚠ tồn {p.daysInStock} ngày
+                      </span>
+                    )}
+                  </>
+                }
+                meta={
+                  canSeeCost && p.avgCost > 0 ? (
+                    <>Giá vốn TB {formatVND(p.avgCost)}</>
+                  ) : undefined
+                }
+              >
+                {/* Máy IMEI: liệt kê từng chiếc, tick chọn để chuyển kho */}
+                {p.hasImei && p.units.length > 0 && (
+                  <details className="rounded-lg bg-secondary/40 p-2">
+                    <summary className="cursor-pointer list-none text-xs font-semibold text-primary">
+                      Xem {p.units.length} máy →
+                    </summary>
+                    <div className="mt-2 space-y-1.5">
+                      {p.units.map((u) => (
+                        <label
+                          key={u.id}
+                          className="flex items-start gap-2 rounded-md bg-background p-2"
+                        >
+                          {canTransfer && (
+                            <input
+                              type="checkbox"
+                              checked={selectedUnits.includes(u.id)}
+                              onChange={() => toggleUnit(u.id)}
+                              className="mt-0.5 h-5 w-5 shrink-0"
+                            />
+                          )}
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-mono text-[11px] font-semibold">
+                              {u.imei}
+                            </span>
+                            <span className="block text-[11px] text-gray-600">
+                              {u.conditionLabel ||
+                                u.condition?.trim() ||
+                                "Chưa ghi tình trạng"}
+                            </span>
+                            <span className="block text-[10px] text-gray-400">
+                              {u.branch.name}
+                              {canSeeCost && ` · vốn ${formatVND(u.costPrice)}`}
+                            </span>
+                          </span>
+
+                          {/* 🆕 Huỷ máy gõ sai lúc nhập */}
+                          {canVoid && (
+                            <button
+                              type="button"
+                              disabled={isPending}
+                              onClick={(e) => {
+                                e.preventDefault()
+                                handleVoid(u.id, u.imei, p.name)
+                              }}
+                              className="shrink-0 rounded px-2 py-1.5 text-xs font-medium text-red-600 active:bg-red-50 disabled:opacity-40"
+                            >
+                              Huỷ
+                            </button>
+                          )}
+                        </label>
+                      ))}
+                    </div>
+                  </details>
+                )}
+              </MobileCard>
+            ))}
+          </MobileList>
+
+          {/* 💻 MÁY TÍNH — bảng đầy đủ */}
+          <div className="hidden overflow-x-auto rounded-lg border md:block">
             <table className="w-full text-sm">
               <thead className="bg-gray-50 text-left text-gray-600">
                 <tr>
@@ -376,14 +659,25 @@ export default function InventoryClient({
                       className="px-3 py-8 text-center text-gray-500"
                     >
                       Không có hàng tồn ở chi nhánh này
+                      {/* 🆕 Chỉ đường sang tab mới thay vì để nhân viên tưởng chưa có mã hàng */}
+                      {branchId !== "ALL" && elsewhereRows.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setTab("elsewhere")}
+                          className="ml-1 font-semibold text-amber-700 underline"
+                        >
+                          — xem {elsewhereRows.length} mã shop khác đang có
+                        </button>
+                      )}
                     </td>
                   </tr>
                 )}
 
-                {rows.map((p) => (
-                  <>
+                {/* 🐛 key phải nằm trên Fragment — bản cũ để <> trống, React
+                    render sai dòng mở rộng khi lọc/tìm kiếm */}
+                {pagedRows.map((p) => (
+                  <Fragment key={p.id}>
                     <tr
-                      key={p.id}
                       className="border-t hover:bg-gray-50 cursor-pointer"
                       onClick={() =>
                         setExpanded(expanded === p.id ? null : p.id)
@@ -436,7 +730,7 @@ export default function InventoryClient({
 
                     {/* Dòng mở rộng: danh sách IMEI — mỗi máy 1 tình trạng riêng */}
                     {expanded === p.id && p.hasImei && (
-                      <tr key={p.id + "-detail"} className="bg-gray-50">
+                      <tr className="bg-gray-50">
                         <td colSpan={canSeeCost ? 7 : 6} className="px-6 py-3">
                           <div className="space-y-1">
                             {p.units.map((u) => (
@@ -463,9 +757,11 @@ export default function InventoryClient({
                                     </span>
                                   </div>
 
-                                  {/* 🆕 TÌNH TRẠNG — nguyên câu người nhập gõ */}
+                                  {/* TÌNH TRẠNG — server đã tính sẵn conditionLabel */}
                                   <div className="mt-0.5 text-xs text-gray-700">
-                                    {showCondition(u)}
+                                    {u.conditionLabel ||
+                                      u.condition?.trim() ||
+                                      "Chưa ghi tình trạng"}
                                   </div>
 
                                   {u.note && (
@@ -486,17 +782,219 @@ export default function InventoryClient({
                         </td>
                       </tr>
                     )}
-                  </>
+                  </Fragment>
                 ))}
               </tbody>
             </table>
           </div>
+
+          {/* ===== PHÂN TRANG 15 DÒNG/TRANG ===== */}
+          <Pager page={safePage} totalPages={totalPages} onChange={setPage} />
+        </>
+      )}
+
+      {/* ---------- 🆕 TAB: SHOP KHÁC ĐANG CÓ ---------- */}
+      {tab === "elsewhere" && branchId !== "ALL" && (
+        <>
+          <div className="relative max-w-md">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Tìm tên hoặc mã hàng..."
+              className="pl-9"
+            />
+          </div>
+
+          <div className="rounded-lg border-2 border-amber-300 bg-amber-50 p-3">
+            <p className="text-sm font-bold text-amber-900">
+              {elsewhereRows.length} mã hàng shop này ĐÃ HẾT, nhưng shop khác vẫn còn
+            </p>
+            <p className="mt-0.5 text-xs text-amber-800">
+              Đây là những mã đã có sẵn trong hệ thống —{" "}
+              <b>đừng bấm &quot;Tạo mới&quot;</b>, vì sẽ sinh ra mã trùng tên làm tồn kho
+              bị chia nhỏ. Cần bán thì điều chuyển sang, hoặc nhập thêm vào đúng mã cũ.
+            </p>
+          </div>
+
+          <p className="text-xs text-muted-foreground">
+            Hiển thị{" "}
+            <b className="text-foreground">
+              {elsewhereRows.length > 0
+                ? `${(elsewhereSafePage - 1) * PAGE_SIZE + 1}–${
+                    (elsewhereSafePage - 1) * PAGE_SIZE + pagedElsewhere.length
+                  }`
+                : "0"}
+            </b>{" "}
+            trong {elsewhereRows.length} mã · Trang {elsewhereSafePage}/
+            {elsewhereTotalPages}
+          </p>
+
+          {/* 📱 ĐIỆN THOẠI — thẻ */}
+          <MobileList
+            empty={
+              <div className="rounded-xl border p-8 text-center text-gray-500">
+                <p className="text-sm">Shop này có đủ hàng như shop kia 👍</p>
+              </div>
+            }
+          >
+            {pagedElsewhere.map((p: any) => (
+              <MobileCard
+                key={p.id}
+                accent="border-l-amber-400"
+                title={p.name}
+                subtitle={p.sku}
+                right={
+                  <>
+                    <span className="inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-sm font-bold text-red-700">
+                      0
+                    </span>
+                    <p className="mt-1 text-xs tabular text-muted-foreground">
+                      {formatVND(p.salePrice)}
+                    </p>
+                  </>
+                }
+                badges={
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      p.hasImei
+                        ? "bg-blue-100 text-blue-700"
+                        : "bg-gray-100 text-gray-700"
+                    }`}
+                  >
+                    {p.hasImei ? "IMEI" : "Phụ kiện"}
+                  </span>
+                }
+                meta={
+                  <span className="flex flex-wrap gap-x-2 text-emerald-700">
+                    {p.others.map((o: any, i: number) => (
+                      <span key={i}>
+                        📍 {o.branchName}: <b>{o.qty}</b>
+                      </span>
+                    ))}
+                  </span>
+                }
+              />
+            ))}
+          </MobileList>
+
+          {/* 💻 MÁY TÍNH */}
+          <div className="hidden overflow-x-auto rounded-lg border md:block">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 text-left text-gray-600">
+                <tr>
+                  <th className="px-3 py-2">Sản phẩm</th>
+                  <th className="px-3 py-2">Nhóm</th>
+                  <th className="px-3 py-2 text-center">Loại</th>
+                  <th className="px-3 py-2 text-right">Shop này</th>
+                  <th className="px-3 py-2">Shop khác đang có</th>
+                  <th className="px-3 py-2 text-right">Giá bán</th>
+                </tr>
+              </thead>
+              <tbody>
+                {elsewhereRows.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="px-3 py-8 text-center text-gray-500">
+                      Không có mã nào — shop này có đủ hàng như shop kia 👍
+                    </td>
+                  </tr>
+                )}
+                {pagedElsewhere.map((p: any) => (
+                  <tr key={p.id} className="border-t hover:bg-gray-50">
+                    <td className="px-3 py-2">
+                      <p className="font-medium">{p.name}</p>
+                      <p className="font-mono text-[11px] text-gray-400">{p.sku}</p>
+                    </td>
+                    <td className="px-3 py-2 text-gray-600">{p.categoryName}</td>
+                    <td className="px-3 py-2 text-center">
+                      <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px]">
+                        {p.hasImei ? "IMEI" : "Phụ kiện"}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">
+                        0
+                      </span>
+                    </td>
+                    <td className="px-3 py-2">
+                      {p.others.map((o: any, i: number) => (
+                        <span key={i} className="mr-2 inline-flex items-center gap-1 text-xs">
+                          <MapPin className="h-3 w-3 text-emerald-600" />
+                          {o.branchName}:{" "}
+                          <b className="text-emerald-700">{o.qty}</b>
+                        </span>
+                      ))}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular">
+                      {formatVND(p.salePrice)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <Pager
+            page={elsewhereSafePage}
+            totalPages={elsewhereTotalPages}
+            onChange={setPage}
+          />
+
+          {canTransfer && (
+            <div className="flex justify-end">
+              <Button asChild>
+                <Link href="/inventory/transfer">
+                  <ArrowRightLeft className="mr-1 h-4 w-4" /> Đi tới Chuyển kho
+                </Link>
+              </Button>
+            </div>
+          )}
         </>
       )}
 
       {/* ---------- TAB MÁY TỒN LÂU ---------- */}
       {tab === "slow" && (
-        <div className="overflow-x-auto rounded-lg border">
+        <>
+        {/* 📱 ĐIỆN THOẠI — thẻ */}
+        <MobileList
+          empty={
+            <div className="rounded-xl border p-8 text-center text-gray-500">
+              <p className="text-sm">Không có máy nào tồn quá 90 ngày — kho khoẻ 👍</p>
+            </div>
+          }
+        >
+          {slowMoving
+            .filter((u) => branchId === "ALL" || u.branchId === branchId)
+            .map((u) => (
+              <MobileCard
+                key={u.id}
+                accent="border-l-amber-500"
+                title={u.productName}
+                subtitle={u.imei}
+                right={
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-sm font-bold text-amber-800">
+                    {u.daysInStock}n
+                  </span>
+                }
+                badges={
+                  <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] text-muted-foreground">
+                    {u.branchName}
+                  </span>
+                }
+                meta={
+                  <>
+                    {u.conditionLabel || u.condition?.trim() || "Chưa ghi tình trạng"}
+                    <span className="float-right font-semibold text-primary">
+                      {formatVND(u.salePrice)}
+                    </span>
+                  </>
+                }
+              />
+            ))}
+        </MobileList>
+
+        {/* 💻 MÁY TÍNH */}
+        <div className="hidden overflow-x-auto rounded-lg border md:block">
           <table className="w-full text-sm">
             <thead className="bg-amber-50 text-left text-amber-900">
               <tr>
@@ -527,9 +1025,11 @@ export default function InventoryClient({
                   <tr key={u.id} className="border-t hover:bg-amber-50/50">
                     <td className="px-3 py-2">
                       <div className="font-medium">{u.productName}</div>
-                      {/* 🆕 tình trạng — để chủ shop biết máy này xả giá bao nhiêu là hợp lý */}
+                      {/* Tình trạng — để chủ shop biết máy này xả giá bao nhiêu là hợp lý */}
                       <div className="text-xs text-gray-500">
-                        {showCondition(u)}
+                        {u.conditionLabel ||
+                          u.condition?.trim() ||
+                          "Chưa ghi tình trạng"}
                       </div>
                     </td>
                     <td className="px-3 py-2 font-mono text-xs">{u.imei}</td>
@@ -550,6 +1050,7 @@ export default function InventoryClient({
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   )
@@ -573,6 +1074,66 @@ function Card({
     >
       <div className="text-xs text-gray-500">{label}</div>
       <div className="mt-1 text-xl font-bold">{value}</div>
+    </div>
+  )
+}
+
+/**
+ * 🆕 THANH PHÂN TRANG DÙNG CHUNG
+ * Markup lấy nguyên từ khối phân trang sẵn có của tab Tồn kho — không đổi
+ * một lớp CSS nào, để hai tab nhìn giống hệt nhau.
+ */
+function Pager({
+  page,
+  totalPages,
+  onChange,
+}: {
+  page: number
+  totalPages: number
+  onChange: (n: number) => void
+}) {
+  if (totalPages <= 1) return null
+
+  return (
+    <div className="mt-4 flex items-center justify-center gap-2">
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={page <= 1}
+        onClick={() => onChange(Math.max(1, page - 1))}
+      >
+        <ChevronLeft className="h-4 w-4" /> Trước
+      </Button>
+
+      {Array.from(new Set([1, page - 1, page, page + 1, totalPages]))
+        .filter((n) => n >= 1 && n <= totalPages)
+        .sort((a, b) => a - b)
+        .map((n, idx, arr) => (
+          <span key={n} className="flex items-center gap-2">
+            {idx > 0 && arr[idx - 1] < n - 1 && (
+              <span className="text-xs text-muted-foreground">…</span>
+            )}
+            <button
+              onClick={() => onChange(n)}
+              className={`rounded-md border px-3 py-1.5 text-xs font-medium transition ${
+                n === page
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "hover:bg-secondary"
+              }`}
+            >
+              {n}
+            </button>
+          </span>
+        ))}
+
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={page >= totalPages}
+        onClick={() => onChange(Math.min(totalPages, page + 1))}
+      >
+        Sau <ChevronRight className="h-4 w-4" />
+      </Button>
     </div>
   )
 }

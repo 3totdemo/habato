@@ -24,7 +24,11 @@ return (
 </div>
 <div className="bg-white shadow-lg">
 <Receipt80mm
-order={order}
+order={{
+  ...order,
+  // 🆕 Số dư điểm SAU giao dịch — thứ khách cầm về nhà
+  pointsBalance: (order.customer as any)?.points ?? 0,
+} as any}
 items={order.items.map(i => ({
 productName: i.product.name,
 imei: i.unit?.imei || null,

@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { auth } from "@/auth"
 import { Card } from "@/components/ui/card"
-import { Settings, UsersRound, ChevronRight } from "lucide-react"
+import { Settings, UsersRound, ChevronRight, Database, Download } from "lucide-react"
 
 export const dynamic = "force-dynamic"
 
@@ -30,7 +30,7 @@ export default async function SettingsPage() {
         <div>
           <h1 className="text-2xl font-bold">Cài đặt</h1>
           <p className="text-sm text-muted-foreground">
-            Quản trị hệ thống Habato
+            Quản trị hệ thống 3 Tốt Mobile
           </p>
         </div>
       </div>
@@ -53,6 +53,24 @@ export default async function SettingsPage() {
             </Link>
           )
         })}
+
+        {role === "OWNER" && (
+          <a href="/api/export/backup">
+            <Card className="p-4 flex items-center gap-4 transition-colors hover:border-primary hover:bg-secondary/30">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary">
+                <Database className="h-5 w-5 text-primary" />
+              </div>
+              <div className="flex-1">
+                <p className="font-semibold">Sao lưu toàn bộ dữ liệu (Excel)</p>
+                <p className="text-sm text-muted-foreground">
+                  Tải 1 file Excel gồm Khách hàng · Đơn hàng · Kho · Bảo hành ·
+                  Nhập hàng · Nhà cung cấp. Nên tải định kỳ, giữ 1 bản ngoài máy.
+                </p>
+              </div>
+              <Download className="h-4 w-4 text-muted-foreground" />
+            </Card>
+          </a>
+        )}
       </div>
     </div>
   )

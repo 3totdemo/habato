@@ -20,24 +20,33 @@ enum Role {
 }
 
 enum UnitStatus {
+  /// 🆕 Máy THU CŨ vừa nhập — CHƯA ĐƯỢC BÁN.
+  ///    Chủ shop chốt: máy cũ nào cũng phải qua kỹ thuật kiểm tra, test lại,
+  ///    có máy còn phải sửa mới bán được. Trạng thái riêng này khiến POS tự
+  ///    động không tìm thấy (POS chỉ lấy IN_STOCK) — không cần chặn thủ công.
+  PENDING_QC
   IN_STOCK
   SOLD
   WARRANTY
   RETURNED
   DAMAGED
+  /// 🆕 MÁY MẤT — kiểm kho không tìm thấy, đã xác nhận thất thoát.
+  ///    Tách riêng khỏi DAMAGED: hỏng là máy CÒN ở shop (sửa/thanh lý được),
+  ///    mất là máy KHÔNG CÒN. Hai thứ hạch toán khác nhau.
+  LOST
   RETURNED_TO_SUPPLIER
-}
-
-enum QualityGrade {
-  A
-  B
-  C
 }
 
 enum OrderType {
   SALE
   RETURN
   IMPORT
+}
+
+enum InvoiceKind {
+  NEW_SALE // Mua hàng mới
+  REPAIR // Sửa chữa · Kỹ thuật
+  WARRANTY // Bảo hành
 }
 
 enum PaymentMethod {
@@ -48,11 +57,26 @@ enum PaymentMethod {
 }
 
 enum WarrantyStatus {
-  ACTIVE
-  IN_REPAIR
-  DONE
-  REJECTED
-  EXPIRED
+  ACTIVE // Đã nhận — chờ chẩn đoán          · máy Ở SHOP
+  IN_REPAIR // Đang sửa                          · máy Ở SHOP
+  TRANSFERRED // 🆕 Chuyển đi sửa (thợ ngoài)       · máy Ở SHOP (đang gửi đi)
+  CALLED // 🆕 Đã gọi cho khách, chờ tới lấy   · máy Ở SHOP
+  DONE // Đã xong, chờ khách lấy            · máy Ở SHOP
+  RETURNED // 🆕 Đã trả máy cho khách            · máy RA KHỎI SHOP
+  DECLINED // 🆕 Khách không sửa                 · máy RA KHỎI SHOP
+  EXCHANGED // 🆕 Khách đổi máy                   · máy RA KHỎI SHOP
+  REJECTED // Từ chối bảo hành                  · máy RA KHỎI SHOP
+  EXPIRED // Hết hạn bảo hành                  · máy RA KHỎI SHOP
+}
+
+enum WarrantyKind {
+  REPAIR // Sửa chữa — nhận MỌI máy, kể cả máy khách mua nơi khác. Khách trả tiền.
+  WARRANTY // Bảo hành — chỉ máy shop đã bán, còn hạn.
+}
+
+enum IdType {
+  IMEI // Điện thoại, iPad Cellular — đúng 15 chữ số
+  SERIAL // iPad Wi-Fi, MacBook, Apple Watch — chữ + số
 }
 
 enum MovementType {
@@ -71,6 +95,66 @@ enum DebtType {
   //   ⚠️ NGƯỜI NỢ LÀ CÔNG TY TÀI CHÍNH, KHÔNG PHẢI KHÁCH.
   //   → KHÔNG cộng vào totalDebt của khách, KHÔNG sinh việc đòi nợ khách.
   //   Nếu tính nhầm: CSKH gọi đòi nợ người không nợ gì → mất khách, mất mặt.
+}
+
+/// 🆕 LOẠI GIAO DỊCH ĐIỂM — sổ cái, mỗi dòng một sự kiện
+/// 🆕 TRẠNG THÁI ĐƠN ĐẶT TRƯỚC
+/// 🆕 THU HỘ TRẢ GÓP — trạng thái
+enum BillCollectionStatus {
+  HOLDING // Đã thu của khách, TIỀN ĐANG NẰM TRONG KÉT SHOP — chưa nộp
+  REMITTED // Đã nộp cho công ty tài chính
+  CANCELLED // Huỷ (thu nhầm, hoàn lại khách)
+}
+
+/// 🆕 Thu cũ: mua thuần hay đổi máy mới
+/// 🆕 KIỂM KHO — trạng thái phiếu
+enum StocktakeStatus {
+  OPEN // đang quét
+  COMPLETED // đã chốt — chỉ còn xem
+  CANCELLED
+}
+
+/// 🆕 Kết quả từng máy sau khi kiểm
+enum StocktakeResult {
+  FOUND // hệ thống có · quét thấy      → khớp
+  MISSING // hệ thống có · KHÔNG quét thấy → NGHI MẤT
+  EXTRA // quét thấy · hệ thống KHÔNG có → máy lạ / sai chi nhánh
+}
+
+enum TradeInType {
+  BUY_ONLY // khách bán máy lấy tiền, không mua gì
+  TRADE_IN // đổi máy mới, tiền máy cũ trừ vào đơn
+}
+
+/// 🆕 Vòng đời phiếu thu cũ
+enum TradeInStatus {
+  PENDING_QC // đã thu, ĐANG CHỜ KỸ THUẬT KIỂM — chưa bán được
+  READY // kiểm xong, đã mở bán
+  CANCELLED // huỷ phiếu
+}
+
+enum ReservationStatus {
+  CONSULTING // Đang tư vấn — chưa cọc
+  DEPOSITED // Đã cọc — đang tìm hàng
+  READY // Có hàng — chờ khách đến lấy
+  COMPLETED // Đã mua — đã tạo đơn bán, cọc đã trừ
+  CANCELLED // Huỷ — đã hoàn cọc (nếu có)
+  EXPIRED // Quá hạn giữ, chờ chủ shop quyết
+}
+
+/// 🆕 Tiền cọc vào / ra
+enum ReservationPaymentType {
+  DEPOSIT // khách đưa cọc
+  REFUND // shop hoàn lại
+}
+
+enum PointType {
+  EARN // cộng khi mua hàng / trả tiền sửa
+  REDEEM // trừ khi khách dùng điểm
+  REFERRAL // thưởng người GIỚI THIỆU (= điểm phần máy của người được GT, trần 50)
+  REVOKE // thu hồi khi trả hàng / huỷ đơn
+  EXPIRE // hết hạn 12 tháng
+  ADJUST // chủ shop chỉnh tay (phải ghi lý do)
 }
 
 enum CustomerSegment {
@@ -93,6 +177,11 @@ enum CareTaskType {
   FOLLOW_UP_3D // hỏi thăm 3 ngày — bắt máy lỗi sớm
   FOLLOW_UP_3M // xin đánh giá + giới thiệu
   FOLLOW_UP_9M // kiểm tra pin miễn phí
+  POINTS_EXPIRING // 🆕 điểm sắp hết hạn — cớ gọi mời ghé shop, không mùi bán hàng
+  RES_NO_DEPOSIT // 🆕 tư vấn 2 ngày chưa chốt — gọi lại
+  RES_PROGRESS // 🆕 đã cọc, đang tìm hàng — báo tiến độ cho khách yên tâm
+  RES_READY // 🆕 hàng đã về — MỜI KHÁCH ĐẾN LẤY
+  RES_EXPIRING // 🆕 sắp hết hạn giữ — nhắc khách kẻo mất chỗ
 }
 
 enum CareTaskStatus {
@@ -131,6 +220,10 @@ model Branch {
   branchStocks BranchStock[]
   purchases    PurchaseOrder[]
   careTasks    CareTask[]
+  reservations Reservation[]
+  billCollections BillCollection[]
+  tradeIns TradeIn[]
+  stocktakes Stocktake[]
 
   @@map("branches")
 }
@@ -155,6 +248,11 @@ model User {
   interactions     Interaction[]
   careTasksDone    CareTask[]
   debtApproved     Order[]           @relation("DebtApprover")
+  reservations Reservation[]
+  billCollections BillCollection[] @relation("BillCollector")
+  supplierAdjustments SupplierAdjustment[]
+  tradeIns TradeIn[] @relation("TradeInStaff")
+  stocktakes Stocktake[] @relation("StocktakeStaff")
 
   @@map("users")
 }
@@ -190,23 +288,26 @@ model Supplier {
   paymentTermDays Int?              @map("payment_term_days")
   purchases       PurchaseOrder[]
   payments        SupplierPayment[]
+  adjustments SupplierAdjustment[]
 
   @@map("suppliers")
 }
 
 model Product {
-  id          String  @id @default(cuid())
-  sku         String  @unique
+  id          String   @id @default(cuid())
+  sku         String   @unique
   name        String
-  categoryId  String  @map("category_id")
-  supplierId  String? @map("supplier_id")
-  hasImei     Boolean @default(true) @map("has_imei")
-  stockQty    Int     @default(0) @map("stock_qty")
-  salePrice   Int     @map("sale_price")
-  marketPrice Int?    @map("market_price")
+  categoryId  String   @map("category_id")
+  supplierId  String?  @map("supplier_id")
+  hasImei     Boolean  @default(true) @map("has_imei")
+  idType      IdType   @default(IMEI) @map("id_type")
+  stockQty    Int      @default(0) @map("stock_qty")
+  salePrice   Int      @map("sale_price")
+  marketPrice Int?     @map("market_price")
   description String?
-  imageUrl    String? @map("image_url")
-  active      Boolean @default(true)
+  imageUrl    String?  @map("image_url")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
 
   category      Category        @relation(fields: [categoryId], references: [id])
   supplier      Supplier?       @relation(fields: [supplierId], references: [id])
@@ -215,6 +316,7 @@ model Product {
   stockMoves    StockMovement[]
   branchStocks  BranchStock[]
   purchaseItems PurchaseItem[]
+  reservations Reservation[]
 
   @@map("products")
 }
@@ -236,19 +338,22 @@ model BranchStock {
 }
 
 model ProductUnit {
-  id              String       @id @default(cuid())
-  imei            String       @unique
-  productId       String       @map("product_id")
-  branchId        String       @map("branch_id")
-  costPrice       Int          @map("cost_price")
-  condition       String? // "Máy đẹp 99%, zin all, còn BH 3 tháng"
-  note            String? // ghi chú riêng máy này
+  id        String  @id @default(cuid())
+  imei      String  @unique
+  productId String  @map("product_id")
+  branchId  String  @map("branch_id")
+  costPrice Int     @map("cost_price")
+  /// 🆕 GIÁ BÁN RIÊNG TỪNG MÁY. Bỏ trống = dùng giá chung của model.
+  ///    Máy cũ cùng model nhưng khác tình trạng (Zin All / đã thay pin / báo
+  ///    LKCH) thì giá bán khác nhau — không thể ép một giá cho cả lô.
+  salePrice Int?    @map("sale_price")
+  condition String? // "Máy đẹp 99%, zin all, còn BH 3 tháng"
+  note      String? // ghi chú riêng máy này
 
-  qualityGrade    QualityGrade @default(A) @map("quality_grade")
-  status          UnitStatus   @default(IN_STOCK)
-  soldDate        DateTime?    @map("sold_date")
-  createdAt       DateTime     @default(now()) @map("created_at")
-  purchaseOrderId String?      @map("purchase_order_id")
+  status          UnitStatus @default(IN_STOCK)
+  soldDate        DateTime?  @map("sold_date")
+  createdAt       DateTime   @default(now()) @map("created_at")
+  purchaseOrderId String?    @map("purchase_order_id")
 
   product       Product         @relation(fields: [productId], references: [id])
   branch        Branch          @relation(fields: [branchId], references: [id])
@@ -259,6 +364,10 @@ model ProductUnit {
   careTasks     CareTask[]
 
   @@index([status, branchId])
+  @@index([productId])
+  @@index([purchaseOrderId])
+  reservation  Reservation?
+  stocktakeItems StocktakeItem[]
   @@map("product_units")
 }
 
@@ -289,10 +398,18 @@ model Customer {
   overdueDebt Int       @default(0) @map("overdue_debt") // trong đó, QUÁ HẠN bao nhiêu
   oldestDueAt DateTime? @map("oldest_due_at") // khoản nợ cũ nhất đến hạn khi nào
 
+  /// 🆕 SỐ DƯ ĐIỂM — tính sẵn từ sổ cái PointLedger để đọc nhanh ở POS.
+  ///    KHÔNG BAO GIỜ sửa trực tiếp cột này; luôn đi qua recalcPoints().
+  points Int @default(0)
+  /// 🆕 Ai giới thiệu khách này tới shop (chỉ ghi 1 lần, không đổi được)
+  referredById String? @map("referred_by_id")
+
   createdAt DateTime @default(now()) @map("created_at")
 
   orders       Order[]
   warranties   Warranty[]
+  pointLedger  PointLedger[]
+  reservations Reservation[]
   interactions Interaction[]
   careTasks    CareTask[]
   payments     CustomerPayment[]
@@ -301,6 +418,8 @@ model Customer {
   @@index([lastOrderAt])
   @@index([totalDebt])
   @@index([overdueDebt])
+  billCollections BillCollection[]
+  tradeIns TradeIn[]
   @@map("customers")
 }
 
@@ -311,6 +430,7 @@ model Order {
   customerId     String?       @map("customer_id")
   staffId        String        @map("staff_id")
   type           OrderType     @default(SALE)
+  invoiceKind    InvoiceKind   @default(NEW_SALE) @map("invoice_kind")
   subtotal       Int
   discount       Int           @default(0)
   total          Int
@@ -326,6 +446,30 @@ model Order {
   financeCompany String?   @map("finance_company") // Home Credit, FE Credit... (chỉ khi FINANCE)
   debtNote       String?   @map("debt_note") // lý do cho nợ — BẮT BUỘC khi bán nợ
   debtApprovedBy String?   @map("debt_approved_by") // ai duyệt (nếu vượt hạn mức SALES)
+
+  /// 🆕 TIỀN CỌC TỪ ĐƠN ĐẶT được dùng để trả cho đơn này.
+  ///
+  /// ⚠️ ĐIỂM KẾ TOÁN TINH TẾ:
+  ///    `total` vẫn là GIÁ TRỊ ĐẦY ĐỦ của hàng (= DOANH THU thật).
+  ///    Cọc chỉ là một HÌNH THỨC THANH TOÁN, không làm giảm doanh thu.
+  ///    Nhưng ở BÁO CÁO DÒNG TIỀN thì phải trừ ra, vì tiền đó đã vào két
+  ///    từ hôm khách cọc rồi — đếm lại lần nữa là nhân đôi.
+  depositApplied Int @default(0) @map("deposit_applied")
+
+  /// 🆕 GIÁ TRỊ MÁY CŨ khách đưa để đổi máy mới.
+  ///
+  /// ⚠️ GIỐNG HỆT NGUYÊN TẮC CỦA TIỀN CỌC:
+  ///    `total` vẫn là GIÁ TRỊ ĐẦY ĐỦ của máy mới (= DOANH THU thật).
+  ///    Máy cũ chỉ là một HÌNH THỨC THANH TOÁN — khách trả bằng hiện vật
+  ///    thay vì tiền. Trừ vào total là doanh thu thiếu hụt vĩnh viễn.
+  ///
+  ///    Nhưng ở DÒNG TIỀN phải trừ ra: phần đó KHÔNG có đồng nào vào két.
+  tradeInValue Int @default(0) @map("trade_in_value")
+
+  /// 🆕 TÍCH ĐIỂM
+  pointsEarned Int @default(0) @map("points_earned") // cộng cho khách
+  pointsUsed   Int @default(0) @map("points_used") // khách dùng để giảm giá
+  pointsValue  Int @default(0) @map("points_value") // số tiền quy ra từ điểm đã dùng
 
   note          String?
   refOrderId    String?   @map("ref_order_id")
@@ -348,6 +492,7 @@ model Order {
   @@index([createdAt])
   @@index([dueDate])
   @@index([customerId, paidAmount])
+  billCollections BillCollection[]
   @@map("orders")
 }
 
@@ -366,6 +511,9 @@ model OrderItem {
   unit    ProductUnit? @relation(fields: [unitId], references: [id])
 
   @@index([warrantyEnd])
+  @@index([orderId])
+  @@index([productId])
+  @@index([unitId])
   @@map("order_items")
 }
 
@@ -388,29 +536,59 @@ model CustomerPayment {
 
   @@index([customerId])
   @@index([paidAt])
+  @@index([orderId])
   @@map("customer_payments")
 }
 
 model Warranty {
-  id         String         @id @default(cuid())
-  code       String         @unique
-  unitId     String         @map("unit_id")
-  customerId String         @map("customer_id")
-  orderId    String?        @map("order_id")
-  issue      String
-  diagnosis  String?
-  solution   String?
-  cost       Int            @default(0)
-  status     WarrantyStatus @default(ACTIVE)
-  receivedAt DateTime       @default(now()) @map("received_at")
-  returnedAt DateTime?      @map("returned_at")
-  staffId    String?        @map("staff_id")
+  id              String         @id @default(cuid())
+  code            String         @unique
+  unitId          String?        @map("unit_id") // ⬅️ ĐỔI: thêm "?" (máy lạ không có unit trong kho)
+  kind            WarrantyKind   @default(REPAIR) // 🆕 loại phiếu: Sửa chữa / Bảo hành
+  externalImei    String?        @map("external_imei") // 🆕 IMEI/serial máy lạ (lưu dạng chữ)
+  deviceName      String?        @map("device_name") // 🆕 tên máy lạ, VD "iPhone 11 khách mang tới"
+  branchId        String?        @map("branch_id") // 🆕 chi nhánh tiếp nhận (để lọc phiếu máy lạ)
+  customerId      String         @map("customer_id")
+  orderId         String?        @map("order_id")
+  issue           String
+  diagnosis       String?
+  solution        String?
+  cost            Int            @default(0)
+  status          WarrantyStatus @default(ACTIVE)
+  receivedAt      DateTime       @default(now()) @map("received_at")
+  returnedAt      DateTime?      @map("returned_at")
+  staffId         String?        @map("staff_id")
+  partsCost       Int            @default(0) @map("parts_cost")
+  devicePassword  String?        @map("device_password") // 🆕 mật khẩu / mã mở khoá (để kỹ thuật vào máy)
+  accessories     String? // 🆕 đồ kèm theo: SIM, ốp, thẻ nhớ, sạc...
+  estimatedReturn String?        @map("estimated_return") // 🆕 thời gian dự kiến trả (VD "2-3 ngày")
+  estimatedCost   Int?           @map("estimated_cost") // 🆕 chi phí dự kiến báo khách
 
-  unit     ProductUnit @relation(fields: [unitId], references: [id])
-  customer Customer    @relation(fields: [customerId], references: [id])
-  order    Order?      @relation(fields: [orderId], references: [id])
-  staff    User?       @relation(fields: [staffId], references: [id])
+  /// 🆕 PHÂN LOẠI PHIẾU — quản lý đơn sửa chữa theo nhóm việc.
+  ///    Lưu dạng chữ (không dùng enum) để chủ shop tự thêm nhóm mới sau này
+  ///    mà không phải chạy migration. Danh sách chuẩn ở lib/repair-meta.ts.
+  repairType      String?        @map("repair_type")
+  /// 🆕 NƠI SỬA / THỢ NHẬN MÁY — "A Vương", "A Hùng", "A Tiến", "Sửa tại shop"...
+  ///    Cũng để dạng chữ vì danh sách thợ thay đổi liên tục.
+  repairPlace     String?        @map("repair_place")
 
+  /// 🆕 BẢO HÀNH SAU SỬA — tự nhập, VD "3 tháng màn", "1 tháng pin", "không BH".
+  ///    Để dạng chữ vì mỗi loại linh kiện một mức, không quy về số tháng được.
+  postWarranty    String?        @map("post_warranty")
+  /// 🆕 HOÁ ĐƠN THU TIỀN khi trả máy. Có giá trị = đã thu tiền, đã in hoá đơn.
+  paidOrderId     String?        @unique @map("paid_order_id")
+
+  unit     ProductUnit?   @relation(fields: [unitId], references: [id]) // ⬅️ ĐỔI: thêm "?"
+  customer Customer       @relation(fields: [customerId], references: [id])
+  order    Order?         @relation(fields: [orderId], references: [id])
+  staff    User?          @relation(fields: [staffId], references: [id])
+  parts    WarrantyPart[]
+
+  @@index([repairType])
+  @@index([repairPlace])
+  @@index([customerId])
+  @@index([unitId])
+  @@index([orderId])
   @@map("warranties")
 }
 
@@ -430,6 +608,8 @@ model StockMovement {
   branch  Branch       @relation(fields: [branchId], references: [id])
 
   @@index([createdAt])
+  @@index([productId])
+  @@index([branchId])
   @@map("stock_movements")
 }
 
@@ -519,11 +699,42 @@ model PurchaseItem {
 
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
   product       Product       @relation(fields: [productId], references: [id])
+  @@index([purchaseOrderId])
+  @@index([productId])
 
   @@map("purchase_items")
 }
 
 /// PHIẾU CHI — mỗi lần trả tiền cho NCC
+/// ═══════════════════════════════════════════════════════════════════════
+/// 🆕 ĐIỀU CHỈNH CÔNG NỢ NHÀ CUNG CẤP
+///
+/// Vì sao KHÔNG cho sửa thẳng con số trên màn hình:
+///   Công nợ là tiền. Sửa đè lên số cũ thì tháng sau nhìn lại không ai biết
+///   đã sửa gì, ai sửa, vì sao — và không cách nào lần ra khi hai bên đối
+///   chiếu lệch nhau. Nên mỗi lần chỉnh ghi MỘT DÒNG SỔ, không sửa không xoá.
+///
+/// Quy ước dấu:
+///   amount > 0  →  shop NỢ THÊM (VD: quên nhập một lô hàng)
+///   amount < 0  →  GIẢM NỢ      (VD: NCC chiết khấu, bù hàng lỗi)
+/// ═══════════════════════════════════════════════════════════════════════
+model SupplierAdjustment {
+  id         String   @id @default(cuid())
+  supplierId String   @map("supplier_id")
+  /// Dương = nợ thêm · Âm = giảm nợ
+  amount     Int
+  /// BẮT BUỘC — không có lý do thì không được chỉnh tiền
+  reason     String
+  staffId    String   @map("staff_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  supplier Supplier @relation(fields: [supplierId], references: [id])
+  staff    User     @relation(fields: [staffId], references: [id])
+
+  @@index([supplierId, createdAt])
+  @@map("supplier_adjustments")
+}
+
 model SupplierPayment {
   id              String        @id @default(cuid())
   code            String        @unique
@@ -545,19 +756,20 @@ model SupplierPayment {
 
 /// VIỆC CHĂM SÓC — hệ thống TỰ SINH mỗi sáng, nhân viên chỉ việc gọi
 model CareTask {
-  id         String         @id @default(cuid())
-  customerId String         @map("customer_id")
-  branchId   String?        @map("branch_id")
-  unitId     String?        @map("unit_id") // máy liên quan (nếu có)
-  orderId    String?        @map("order_id") // 🆕 đơn nợ liên quan (việc đòi nợ)
-  type       CareTaskType
-  dueDate    DateTime       @map("due_date")
-  priority   Int            @default(2) // 1 = cao nhất
-  context    String // "iPhone 13 · hết BH 20/08 · đã mua 3 máy"
-  status     CareTaskStatus @default(OPEN)
-  doneAt     DateTime?      @map("done_at")
-  doneById   String?        @map("done_by_id")
-  createdAt  DateTime       @default(now()) @map("created_at")
+  id          String         @id @default(cuid())
+  customerId  String         @map("customer_id")
+  branchId    String?        @map("branch_id")
+  unitId      String?        @map("unit_id") // máy liên quan (nếu có)
+  orderId     String?        @map("order_id") // 🆕 đơn nợ liên quan (việc đòi nợ)
+  invoiceKind InvoiceKind?   @map("invoice_kind")
+  type        CareTaskType
+  dueDate     DateTime       @map("due_date")
+  priority    Int            @default(2) // 1 = cao nhất
+  context     String // "iPhone 13 · hết BH 20/08 · đã mua 3 máy"
+  status      CareTaskStatus @default(OPEN)
+  doneAt      DateTime?      @map("done_at")
+  doneById    String?        @map("done_by_id")
+  createdAt   DateTime       @default(now()) @map("created_at")
 
   customer     Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
   branch       Branch?       @relation(fields: [branchId], references: [id])
@@ -590,4 +802,342 @@ model Interaction {
   @@index([customerId, createdAt])
   @@index([staffId, createdAt])
   @@map("interactions")
+}
+
+/// 🆕 SỔ CÁI ĐIỂM — mỗi dòng một sự kiện, KHÔNG BAO GIỜ sửa hay xoá.
+///
+/// Vì sao phải có sổ cái chứ không chỉ giữ một con số dư:
+///   Điểm là thứ quy ra tiền. Mọi thứ dính tiền đều phải đối chiếu được —
+///   ai được cộng, vì đơn nào, lúc nào, hết hạn khi nào. Chỉ giữ số dư thì
+///   khi lệch không ai biết lệch từ đâu.
+/// ═══════════════════════════════════════════════════════════════════════
+/// 🆕 ĐƠN ĐẶT TRƯỚC
+///
+/// 🔴 NGUYÊN TẮC SỐ MỘT: TIỀN CỌC KHÔNG PHẢI DOANH THU.
+///    Khách cọc 2 triệu = shop đang GIỮ HỘ tiền của khách, là một khoản NỢ.
+///    Chỉ khi khách nhận máy nó mới thành doanh thu (lúc đó đã nằm trong Order).
+///    Vì vậy bảng này TÁCH HẲN khỏi Order — không bao giờ lọt vào báo cáo
+///    doanh thu, nhưng VẪN hiện ở Dòng tiền vì tiền có vào két thật.
+/// ═══════════════════════════════════════════════════════════════════════
+/// ═══════════════════════════════════════════════════════════════════════
+/// 🆕 THU HỘ TIỀN TRẢ GÓP
+///
+/// Khách mua trả góp qua công ty tài chính, hằng tháng ghé shop đóng tiền
+/// nhờ shop nộp giúp. Shop KHÔNG thu phí — tiền chỉ đi qua.
+///
+/// 🔴 ĐÂY LÀ TIỀN CỦA CÔNG TY TÀI CHÍNH, KHÔNG PHẢI CỦA SHOP.
+///    Không phải doanh thu. Nhưng nó NẰM TRONG KÉT nên phải có trong đối
+///    soát cuối ngày, nếu không thì đếm két thừa tiền mà không hiểu vì sao.
+///
+/// 🔴 RỦI RO LỚN NHẤT: THU RỒI KHÔNG NỘP.
+///    Chủ shop chốt "nộp khi rảnh" nên khoảng hở này là có thật. Vì vậy cột
+///    status + collectedAt phải luôn đi kèm cảnh báo theo TUỔI: quá 1 ngày
+///    vàng, quá 2 ngày đỏ. Không nhìn thấy con số này là mất tiền âm thầm.
+/// ═══════════════════════════════════════════════════════════════════════
+model BillCollection {
+  id       String               @id @default(cuid())
+  code     String               @unique
+  status   BillCollectionStatus @default(HOLDING)
+
+  customerId String @map("customer_id")
+  /// Đơn trả góp gốc tại shop — nối được thì khỏi gõ tay số hợp đồng
+  orderId    String? @map("order_id")
+
+  financeCompany String  @map("finance_company") // Home Credit, FE Credit...
+  contractNumber String? @map("contract_number") // số hợp đồng bên tài chính
+  amount         Int
+  method         PaymentMethod @default(CASH) // khách đưa mặt hay chuyển khoản
+
+  branchId    String   @map("branch_id")
+  staffId     String   @map("staff_id") // ai THU
+  collectedAt DateTime @default(now()) @map("collected_at")
+
+  /// Chặng 2 — NỘP cho công ty tài chính
+  remittedAt     DateTime?     @map("remitted_at")
+  remittedById   String?       @map("remitted_by_id")
+  remitMethod    PaymentMethod? @map("remit_method")
+  /// Mã giao dịch khi nộp — bằng chứng đối chiếu
+  remitRef       String?       @map("remit_ref")
+
+  note         String?
+  cancelReason String? @map("cancel_reason")
+
+  customer Customer @relation(fields: [customerId], references: [id])
+  order    Order?   @relation(fields: [orderId], references: [id])
+  branch   Branch   @relation(fields: [branchId], references: [id])
+  staff    User     @relation("BillCollector", fields: [staffId], references: [id])
+
+  @@index([status, collectedAt])
+  @@index([customerId])
+  @@index([branchId, collectedAt])
+  @@map("bill_collections")
+}
+
+/// ═══════════════════════════════════════════════════════════════════════
+/// 🆕 THU CŨ — MUA MÁY CỦA KHÁCH
+///
+/// 🔴 NGUYÊN TẮC KẾ TOÁN SỐ MỘT:
+///    Máy cũ KHÔNG PHẢI LÀ GIẢM GIÁ cho khách. Đây là shop MUA HÀNG.
+///    Khách mua máy 20tr, đưa máy cũ 5tr, trả thêm 15tr thì:
+///        Doanh thu  = 20 triệu (ĐẦY ĐỦ)
+///        Nhập kho   = máy cũ, giá vốn 5 triệu
+///    Ghi doanh thu 15tr là sai hai lần: thiếu doanh thu hôm nay, và máy cũ
+///    vào kho giá vốn 0 nên bán lại báo lãi gấp chục lần thực tế.
+///
+/// 🔴 MÁY CŨ KHÔNG VÀO BÁN NGAY.
+///    Vào kho ở trạng thái PENDING_QC. Kỹ thuật kiểm/test xong mới mở bán.
+///    Chi phí sửa (nếu có) CỘNG VÀO GIÁ VỐN, không thì lãi bị thổi phồng.
+/// ═══════════════════════════════════════════════════════════════════════
+/// ═══════════════════════════════════════════════════════════════════════
+/// 🆕 KIỂM KHO QUÉT IMEI
+///
+/// 🔴 NGUYÊN TẮC SỐ MỘT: PHIẾU KIỂM CHỈ BÁO CÁO, KHÔNG TỰ SỬA KHO.
+///
+///    Mọi tính năng khác trong app đều GHI LẠI việc đã xảy ra. Kiểm kho là
+///    thứ duy nhất PHÁT HIỆN RA THỨ ĐÃ MẤT — nên nó phải trung thực tuyệt đối.
+///
+///    Nếu phiếu kiểm tự động trừ máy thiếu khỏi kho, thì một lần quét sót là
+///    mất máy thật khỏi hệ thống, và không ai biết đó là sót hay mất. Vì vậy
+///    phiếu chỉ liệt kê chênh lệch; chủ shop xem rồi QUYẾT TỪNG MÁY.
+///
+/// CÁCH HOẠT ĐỘNG:
+///   1. Mở phiếu → CHỤP LẠI danh sách máy đang IN_STOCK ở chi nhánh đó
+///   2. Nhân viên cầm điện thoại đi quét từng máy
+///   3. Chốt phiếu → liệt kê: khớp / thiếu / thừa
+/// ═══════════════════════════════════════════════════════════════════════
+model Stocktake {
+  id       String          @id @default(cuid())
+  code     String          @unique
+  branchId String          @map("branch_id")
+  staffId  String          @map("staff_id")
+  status   StocktakeStatus @default(OPEN)
+
+  /// Số máy hệ thống ghi nhận lúc MỞ phiếu — chụp lại để so sau
+  expectedCount Int @default(0) @map("expected_count")
+
+  startedAt   DateTime  @default(now()) @map("started_at")
+  completedAt DateTime? @map("completed_at")
+  note        String?
+
+  branch Branch          @relation(fields: [branchId], references: [id])
+  staff  User            @relation("StocktakeStaff", fields: [staffId], references: [id])
+  items  StocktakeItem[]
+
+  @@index([branchId, startedAt])
+  @@index([status])
+  @@map("stocktakes")
+}
+
+/// Từng máy trong phiếu kiểm
+model StocktakeItem {
+  id          String          @id @default(cuid())
+  stocktakeId String          @map("stocktake_id")
+  /// Máy trong hệ thống — null khi quét ra máy lạ (EXTRA)
+  unitId      String?         @map("unit_id")
+  /// IMEI dạng chuỗi — giữ nguyên kể cả máy lạ, để còn truy
+  imei        String
+  result      StocktakeResult
+  /// Tên máy tại thời điểm kiểm — đóng băng để sau này đọc lại vẫn hiểu
+  deviceName  String?         @map("device_name")
+  costPrice   Int             @default(0) @map("cost_price")
+  scannedAt   DateTime?       @map("scanned_at")
+  note        String?
+
+  /// 🆕 XỬ LÝ CHÊNH LỆCH — chỉ dùng sau khi phiếu đã chốt.
+  ///    Phiếu kiểm không tự sửa kho; chủ shop xem rồi quyết từng máy.
+  ///    Ghi lại ai quyết, quyết gì, lúc nào — đây là tiền, phải truy được.
+  resolvedAt     DateTime? @map("resolved_at")
+  resolvedById   String?   @map("resolved_by_id")
+  /// LOST (xác nhận mất) · MOVED (chuyển máy lạ về kho này) · IGNORED (bỏ qua)
+  resolvedAction String?   @map("resolved_action")
+  resolvedNote   String?   @map("resolved_note")
+
+  stocktake Stocktake    @relation(fields: [stocktakeId], references: [id], onDelete: Cascade)
+  unit      ProductUnit? @relation(fields: [unitId], references: [id])
+
+  @@unique([stocktakeId, imei])
+  @@index([stocktakeId, result])
+  @@map("stocktake_items")
+}
+
+model TradeIn {
+  id      String        @id @default(cuid())
+  code    String        @unique
+  type    TradeInType   @default(BUY_ONLY)
+  status  TradeInStatus @default(PENDING_QC)
+
+  customerId String @map("customer_id")
+  branchId   String @map("branch_id")
+  staffId    String @map("staff_id")
+
+  /// ─── Máy cũ thu vào ───
+  deviceName String  @map("device_name") // "iPhone 12 Pro Max 256G"
+  imei       String
+  condition  String? // tình trạng lúc thu — chữ tự do
+  quotedPrice Int    @map("quoted_price") // giá thu, trả cho khách
+
+  /// 🔴 CCCD chụp lại TẠI THỜI ĐIỂM THU — bắt buộc.
+  ///    Hồ sơ khách có thể sửa về sau; đây là bằng chứng đóng băng, phòng
+  ///    trường hợp thu phải máy không rõ nguồn gốc.
+  customerIdCard String @map("customer_id_card")
+
+  payMethod PaymentMethod @default(CASH) @map("pay_method") // trả khách bằng gì
+
+  /// 🆕 TIỀN SHOP TRẢ LẠI KHÁCH khi máy cũ ĐẮT HƠN đơn hàng mới.
+  ///
+  /// VD: khách đưa máy cũ định giá 11,3tr nhưng chỉ mua phụ kiện 2,48tr
+  ///     → trừ vào đơn 2,48tr, SHOP TRẢ LẠI KHÁCH 8,82tr.
+  ///
+  /// 🔴 Trước đây phần dư này bị cắt mất — tiền của khách biến mất khỏi
+  ///    hệ thống mà không ai biết. Đây là tiền RA KHỎI KÉT, phải có trong
+  ///    đối soát cuối ngày.
+  cashBack       Int            @default(0) @map("cash_back")
+  cashBackMethod PaymentMethod? @map("cash_back_method")
+
+  /// ─── Kết nối ───
+  unitId          String? @unique @map("unit_id") // máy cũ sau khi vào kho
+  purchaseOrderId String? @map("purchase_order_id") // phiếu nhập sinh ra
+  orderId         String? @map("order_id") // đơn bán máy mới (nếu đổi mới)
+
+  /// ─── Kỹ thuật kiểm ───
+  qcAt      DateTime? @map("qc_at")
+  qcById    String?   @map("qc_by_id")
+  qcNote    String?   @map("qc_note")
+  /// Chi phí bỏ ra để máy bán được — CỘNG VÀO GIÁ VỐN
+  repairCost Int      @default(0) @map("repair_cost")
+
+  note         String?
+  cancelReason String? @map("cancel_reason")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  customer Customer @relation(fields: [customerId], references: [id])
+  branch   Branch   @relation(fields: [branchId], references: [id])
+  staff    User     @relation("TradeInStaff", fields: [staffId], references: [id])
+
+  @@index([status, createdAt])
+  @@index([customerId])
+  @@index([branchId, createdAt])
+  @@index([imei])
+  @@map("trade_ins")
+}
+
+model Reservation {
+  id         String            @id @default(cuid())
+  code       String            @unique
+  customerId String            @map("customer_id")
+  branchId   String            @map("branch_id")
+  staffId    String            @map("staff_id")
+  status     ReservationStatus @default(CONSULTING)
+
+  /// Model khách muốn (nếu đã chốt được)
+  productId String? @map("product_id")
+  /// MÁY CỤ THỂ đang giữ cho khách — chỗ dễ mất khách nhất nếu không giữ
+  unitId    String? @unique @map("unit_id")
+  /// Mô tả tự do: "iPhone 14 Pro Max 256 Tím, còn BH hãng"
+  wantNote  String  @map("want_note")
+
+  /// Giá đã báo khách — SỐ CHÍNH XÁC (để tính "còn phải thu").
+  /// Bằng 0 khi lúc nhận đơn chưa chốt được giá.
+  quotedPrice Int     @default(0) @map("quoted_price")
+
+  /// 🆕 Giá báo dạng CHỮ — dùng khi chưa có số chính xác.
+  ///    VD: "hơn 8 triệu" · "khoảng 8-9tr, chờ báo lại" · "tuỳ máy về"
+  ///
+  ///    Lúc khách nhắn hỏi, nhiều khi chưa tìm được máy nên chưa chốt giá.
+  ///    Ép nhập số là nhân viên gõ đại một con số, rồi khách nhớ đúng con số
+  ///    đó quay lại đòi — mất uy tín. Ghi đúng lời đã nói là an toàn nhất.
+  quotedNote  String? @map("quoted_note")
+
+  /// Tổng đã cọc / đã hoàn — tính sẵn từ sổ ReservationPayment
+  depositTotal Int @default(0) @map("deposit_total")
+  refundTotal  Int @default(0) @map("refund_total")
+
+  expectedDate DateTime? @map("expected_date") // hẹn có hàng ngày nào
+  /// Giữ tới hết ngày này. Mặc định = lịch hẹn + 4 ngày. Gia hạn được bằng tay.
+  holdUntil    DateTime? @map("hold_until")
+
+  orderId      String? @unique @map("order_id") // đơn bán khi hoàn tất
+  cancelReason String? @map("cancel_reason")
+  note         String?
+
+  createdAt   DateTime  @default(now()) @map("created_at")
+  completedAt DateTime? @map("completed_at")
+
+  customer Customer            @relation(fields: [customerId], references: [id])
+  /// 🔴 VÁ 21/07 — 4 quan hệ này TRƯỚC ĐÂY BỊ THIẾU.
+  ///    Code có include staff/branch/product nhưng schema không khai, nên
+  ///    Prisma ném lỗi ngay khi mở trang → "Application error".
+  ///    Bài học: đã dùng `as any` để lách kiểu thì TypeScript không bắt được
+  ///    nữa — chỗ nào đụng Prisma thì tuyệt đối không ép kiểu bừa.
+  staff    User                @relation(fields: [staffId], references: [id])
+  branch   Branch              @relation(fields: [branchId], references: [id])
+  product  Product?            @relation(fields: [productId], references: [id])
+  unit     ProductUnit?        @relation(fields: [unitId], references: [id])
+  payments ReservationPayment[]
+
+  @@index([status, holdUntil])
+  @@index([customerId, status])
+  @@index([branchId, createdAt])
+  @@map("reservations")
+}
+
+/// SỔ CỌC — mỗi lần đưa/hoàn một dòng, KHÔNG sửa không xoá.
+/// Khách có thể cọc nhiều lần, hoàn nhiều đợt. Tiền vào ra phải truy được.
+model ReservationPayment {
+  id            String                 @id @default(cuid())
+  reservationId String                 @map("reservation_id")
+  type          ReservationPaymentType
+  amount        Int
+  method        PaymentMethod          @default(CASH)
+  staffId       String                 @map("staff_id")
+  note          String?
+  paidAt        DateTime               @default(now()) @map("paid_at")
+
+  reservation Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+
+  @@index([reservationId])
+  @@index([paidAt, type])
+  @@map("reservation_payments")
+}
+
+model PointLedger {
+  id            String    @id @default(cuid())
+  customerId    String    @map("customer_id")
+  type          PointType
+  /// Dương = cộng, âm = trừ. Luôn khớp với thay đổi số dư.
+  points        Int
+  orderId       String?   @map("order_id")
+  warrantyId    String?   @map("warranty_id")
+  /// Với REFERRAL: khách được giới thiệu là ai
+  refCustomerId String?   @map("ref_customer_id")
+  note          String?
+  /// Chỉ có với EARN — lô điểm này hết hạn khi nào
+  expiresAt     DateTime? @map("expires_at")
+  /// Điểm giới thiệu bị giữ tới ngày này mới cộng (chống mua xong trả hàng)
+  holdUntil     DateTime? @map("hold_until")
+  staffId       String?   @map("staff_id")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+  @@index([type, expiresAt])
+  @@index([holdUntil])
+  @@map("point_ledger")
+}
+
+model WarrantyPart {
+  id         String   @id @default(cuid())
+  warrantyId String   @map("warranty_id")
+  productId  String?  @map("product_id")
+  name       String
+  qty        Int      @default(1)
+  costPrice  Int      @default(0) @map("cost_price")
+  branchId   String?  @map("branch_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  warranty Warranty @relation(fields: [warrantyId], references: [id], onDelete: Cascade)
+
+  @@index([warrantyId])
+  @@map("warranty_parts")
 }

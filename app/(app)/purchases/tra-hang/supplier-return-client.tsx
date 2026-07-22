@@ -1,6 +1,8 @@
 "use client"
 
 import { useState, useMemo, useTransition } from "react"
+import { cn } from "@/lib/utils"
+import { MobileList, MobileCard } from "@/components/shared/mobile-ui"
 import Link from "next/link"
 import {
   findUnitsForSupplierReturn,
@@ -153,7 +155,7 @@ export default function SupplierReturnClient({
   }
 
   return (
-    <div className="p-6">
+    <div className="p-4 md:p-6">
       {/* ===== HEADER ===== */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -223,10 +225,43 @@ export default function SupplierReturnClient({
       {tab === "lichsu" ? (
         /* ===================== LỊCH SỬ ===================== */
         <div className="overflow-hidden rounded-lg border bg-card">
-          <table className="w-full text-sm">
+          {/* 📱 ĐIỆN THOẠI — thẻ dọc */}
+          <MobileList
+            empty={
+              <div className="rounded-xl border p-8 text-center text-muted-foreground">
+                <p className="text-sm">Chưa trả máy nào về nhà cung cấp</p>
+              </div>
+            }
+          >
+            {history.map((h: any) => (
+              <MobileCard
+                key={h.id}
+                accent="border-l-stone-400"
+                title={h.productName}
+                subtitle={h.imei}
+                right={
+                  <span className="text-sm font-bold tabular">{vnd(h.costPrice)}</span>
+                }
+                badges={
+                  <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px]">
+                    {h.supplierName}
+                  </span>
+                }
+                meta={
+                  <>
+                    Phiếu {h.purchaseCode}
+                    {h.note && <span className="block">{h.note}</span>}
+                  </>
+                }
+              />
+            ))}
+          </MobileList>
+
+          {/* 💻 MÁY TÍNH */}
+          <div className="hidden overflow-x-auto md:block"><table className="w-full text-sm">
             <thead className="bg-secondary/50 text-left text-xs uppercase text-muted-foreground">
               <tr>
-                <th className="px-4 py-3">IMEI</th>
+                <th className="px-4 py-3">IMEI/Serial</th>
                 <th className="px-4 py-3">Sản phẩm</th>
                 <th className="px-4 py-3">NCC</th>
                 <th className="px-4 py-3">Phiếu nhập</th>
@@ -257,7 +292,7 @@ export default function SupplierReturnClient({
                 ))
               )}
             </tbody>
-          </table>
+          </table></div>
         </div>
       ) : (
         <>
@@ -269,7 +304,7 @@ export default function SupplierReturnClient({
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && search()}
-                placeholder="Quét hoặc gõ IMEI... (để trống = xem tất cả máy trả được)"
+                placeholder="Quét hoặc gõ IMEI/Serial... (để trống = xem tất cả máy trả được)"
                 className="h-10 w-full rounded-md border border-gray-300 pl-9 pr-3 text-sm outline-none focus:border-primary"
               />
             </div>
@@ -284,11 +319,84 @@ export default function SupplierReturnClient({
 
           {/* ===== BẢNG MÁY ===== */}
           <div className="overflow-hidden rounded-lg border bg-card">
-            <table className="w-full text-sm">
+            {/* 📱 ĐIỆN THOẠI — thẻ dọc, ô tick to dễ bấm */}
+            <MobileList
+              empty={
+                <div className="rounded-xl border p-8 text-center text-muted-foreground">
+                  <p className="text-sm">Không có máy nào trả được</p>
+                  <p className="mt-1 text-[11px]">
+                    Chỉ máy còn trong kho, hỏng, hoặc khách trả về — và phải
+                    nhập từ một nhà cung cấp.
+                  </p>
+                </div>
+              }
+            >
+              {units.map((u: any) => {
+                const on = picked.has(u.id)
+                return (
+                  <MobileCard
+                    key={u.id}
+                    accent={
+                      !u.canReturn
+                        ? "border-l-stone-300"
+                        : on
+                        ? "border-l-primary"
+                        : "border-l-amber-400"
+                    }
+                    title={u.productName}
+                    subtitle={u.imei}
+                    right={
+                      <span className="text-sm font-bold tabular">
+                        {vnd(u.costPrice)}
+                      </span>
+                    }
+                    badges={
+                      <>
+                        <span className="rounded-full border px-2 py-0.5 text-[10px] font-medium">
+                          {u.conditionLabel}
+                        </span>
+                        {u.canReturn ? (
+                          <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px]">
+                            {u.supplierName}
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700">
+                            Hàng lẻ — không trả được
+                          </span>
+                        )}
+                      </>
+                    }
+                    meta={u.canReturn ? <>Phiếu {u.purchaseCode}</> : undefined}
+                  >
+                    {u.canReturn && (
+                      <label
+                        className={cn(
+                          "flex min-h-[44px] cursor-pointer items-center gap-2 rounded-md p-2",
+                          on ? "bg-primary/10" : "bg-secondary/40"
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={on}
+                          onChange={() => toggle(u.id, u.canReturn)}
+                          className="h-5 w-5"
+                        />
+                        <span className="text-xs font-medium">
+                          {on ? "Đã chọn để trả" : "Chọn máy này để trả"}
+                        </span>
+                      </label>
+                    )}
+                  </MobileCard>
+                )
+              })}
+            </MobileList>
+
+            {/* 💻 MÁY TÍNH */}
+            <div className="hidden overflow-x-auto md:block"><table className="w-full text-sm">
               <thead className="bg-secondary/50 text-left text-xs uppercase text-muted-foreground">
                 <tr>
                   <th className="w-10 px-4 py-3" />
-                  <th className="px-4 py-3">IMEI</th>
+                  <th className="px-4 py-3">IMEI/Serial</th>
                   <th className="px-4 py-3">Sản phẩm</th>
                   <th className="px-4 py-3">Tình trạng</th>
                   <th className="px-4 py-3">Nhà cung cấp</th>
@@ -380,7 +488,7 @@ export default function SupplierReturnClient({
                   })
                 )}
               </tbody>
-            </table>
+            </table></div>
           </div>
 
           {/* ===== THANH XÁC NHẬN ===== */}

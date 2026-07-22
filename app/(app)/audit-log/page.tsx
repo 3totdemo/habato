@@ -1,4 +1,7 @@
 import { getAuditLogs } from "@/actions/audit"
+import { DateRangeFilter } from "@/components/shared/date-range-filter"
+import Link from "next/link"
+import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 import {
@@ -9,6 +12,8 @@ import {
   UserCog,
   Trash2,
   Pencil,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react"
 
 export const dynamic = "force-dynamic"
@@ -67,14 +72,26 @@ const ROLE_LABEL: Record<string, string> = {
   SYSTEM: "Hệ thống",
 }
 
-export default async function AuditLogPage() {
-  const logs = await getAuditLogs({ limit: 200 })
+export default async function AuditLogPage({
+  searchParams,
+}: {
+  searchParams?: { page?: string; from?: string; to?: string }
+}) {
+  const logs = await getAuditLogs({ limit: 200, from: searchParams?.from, to: searchParams?.to })
+
+  // ===== PHÂN TRANG 15 DÒNG/TRANG =====
+  const PAGE_SIZE = 15
+  const page = Math.max(1, Number(searchParams?.page) || 1)
+  const totalPages = Math.max(1, Math.ceil(logs.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const pagedLogs = logs.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+  const pageHref = (p: number) => `/audit-log?page=${p}`
 
   // Đếm số lần sửa giá — cảnh báo nếu nhiều
   const priceEdits = logs.filter((l) => l.action === "EDIT_PRICE").length
 
   return (
-    <div className="p-6">
+    <div className="p-4 md:p-6">
       {/* Header */}
       <div className="mb-6 flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
@@ -87,6 +104,8 @@ export default async function AuditLogPage() {
           </p>
         </div>
       </div>
+
+      <DateRangeFilter />
 
       {/* KPI */}
       <div className="mb-6 grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -144,7 +163,7 @@ export default async function AuditLogPage() {
                   </td>
                 </tr>
               ) : (
-                logs.map((log, i) => {
+                pagedLogs.map((log, i) => {
                   const meta = ACTION_META[log.action] || {
                     label: log.action,
                     icon: ScrollText,
@@ -167,6 +186,7 @@ export default async function AuditLogPage() {
                     >
                       <td className="px-4 py-3 text-xs text-muted-foreground tabular whitespace-nowrap">
                         {new Date(log.createdAt).toLocaleString("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh", // giờ Việt Nam — máy chủ chạy UTC
                           day: "2-digit",
                           month: "2-digit",
                           year: "numeric",
@@ -202,6 +222,45 @@ export default async function AuditLogPage() {
           </table>
         </div>
       </Card>
+
+      {/* ===== PHÂN TRANG 15 DÒNG/TRANG ===== */}
+      {totalPages > 1 && (
+        <div className="mt-4 flex items-center justify-center gap-2">
+          <Button asChild size="sm" variant="outline" disabled={safePage <= 1}>
+            <Link href={pageHref(Math.max(1, safePage - 1))}>
+              <ChevronLeft className="h-4 w-4" /> Trước
+            </Link>
+          </Button>
+
+          {Array.from(new Set([1, safePage - 1, safePage, safePage + 1, totalPages]))
+            .filter((n) => n >= 1 && n <= totalPages)
+            .sort((a, b) => a - b)
+            .map((n, idx, arr) => (
+              <span key={n} className="flex items-center gap-2">
+                {idx > 0 && arr[idx - 1] < n - 1 && (
+                  <span className="text-xs text-muted-foreground">…</span>
+                )}
+                <Link
+                  href={pageHref(n)}
+                  className={cn(
+                    "rounded-md border px-3 py-1.5 text-xs font-medium transition",
+                    n === safePage
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "hover:bg-secondary"
+                  )}
+                >
+                  {n}
+                </Link>
+              </span>
+            ))}
+
+          <Button asChild size="sm" variant="outline" disabled={safePage >= totalPages}>
+            <Link href={pageHref(Math.min(totalPages, safePage + 1))}>
+              Sau <ChevronRight className="h-4 w-4" />
+            </Link>
+          </Button>
+        </div>
+      )}
 
       <p className="mt-4 text-xs text-muted-foreground">
         💡 Dòng nền vàng = thao tác sửa giá bán. Theo dõi để phát hiện bán phá
