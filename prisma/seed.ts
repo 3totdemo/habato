@@ -57,13 +57,13 @@ async function main() {
   // ===== TÀI KHOẢN (7 vai trò) =====
   // Danh sách user mẫu: mỗi vai 1 tài khoản để test phân quyền
   const userSeed = [
-    { email: "owner@3totmobile.vn", pass: "owner123", name: "Nguyễn Thanh Hải", role: "OWNER" as const },
-    { email: "admin@3totmobile.vn", pass: "admin123", name: "Quản trị tổng", role: "ADMIN" as const },
-    { email: "manager@3totmobile.vn", pass: "manager123", name: "Quản lý Chi nhánh", role: "MANAGER" as const },
-    { email: "cashier@3totmobile.vn", pass: "cashier123", name: "Nhân viên Bán hàng", role: "SALES" as const },
-    { email: "cskh@3totmobile.vn", pass: "cskh123", name: "Nhân viên CSKH", role: "CSKH" as const },
-    { email: "ketoan@3totmobile.vn", pass: "ketoan123", name: "Nhân viên Kế toán", role: "ACCOUNTING" as const },
-    { email: "kho@3totmobile.vn", pass: "kho123", name: "Nhân viên Kho", role: "WAREHOUSE" as const },
+    { email: "owner@habato.vn",   pass: "owner123", name: "Nguyễn Thanh Hải",   role: "OWNER" as const },
+    { email: "admin@habato.vn",   pass: "admin123", name: "Quản trị tổng",      role: "ADMIN" as const },
+    { email: "manager@habato.vn", pass: "manager123", name: "Quản lý Chi nhánh",  role: "MANAGER" as const },
+    { email: "cashier@habato.vn", pass: "cashier123", name: "Nhân viên Bán hàng", role: "SALES" as const },
+    { email: "cskh@habato.vn",    pass: "cskh123", name: "Nhân viên CSKH",     role: "CSKH" as const },
+    { email: "ketoan@habato.vn",  pass: "ketoan123", name: "Nhân viên Kế toán",  role: "ACCOUNTING" as const },
+    { email: "kho@habato.vn",     pass: "kho123", name: "Nhân viên Kho",      role: "WAREHOUSE" as const },
   ]
 
   const createdUsers: { id: string; email: string; role: string }[] = []

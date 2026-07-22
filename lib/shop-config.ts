@@ -29,7 +29,7 @@ export const SHOP = {
   /** Khẩu hiệu — dưới tên shop */
   slogan: "Chất lượng · Giá · Hậu mãi",
   /** Tên miền — dùng cho liên kết tra cứu IMEI gửi khách */
-  domain: "3totmobile.vn",
+  domain: "habato.vn",
   /** Số hotline chung (để trống nếu mỗi chi nhánh một số) */
   hotline: "",
   /** Đường dẫn logo trong thư mục public/ */
